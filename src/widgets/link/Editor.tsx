@@ -4,25 +4,12 @@ import {
   EditorField,
   EditorInput,
   EditorTextarea,
+  uploadImageFile,
   type WidgetEditorProps,
 } from '../../sdk';
 import { useI18n } from '../../i18n';
 import { fetchLinkData, isLinkInput } from './fetchLinkData';
 import type { LinkWidgetData } from './types';
-
-async function uploadImageFile(file: File): Promise<string | null> {
-  const res = await fetch('/__bento/upload', {
-    method: 'POST',
-    headers: {
-      'Content-Type': file.type || 'application/octet-stream',
-      'x-filename': encodeURIComponent(file.name),
-    },
-    body: file,
-  });
-  if (!res.ok) return null;
-  const json = (await res.json()) as { ok?: boolean; url?: string };
-  return json.ok && json.url ? json.url : null;
-}
 
 export function LinkEditor({
   data,

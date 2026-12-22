@@ -14,7 +14,7 @@ export function TelegramEditor({
   data,
   onChange,
 }: WidgetEditorProps<TelegramWidgetData>) {
-  const { locale } = useI18n();
+  const { locale, t } = useI18n();
   const isZh = locale === 'zh';
   const [urlInput, setUrlInput] = useState(data.url);
   const [loading, setLoading] = useState(false);
@@ -86,11 +86,11 @@ export function TelegramEditor({
         />
       </EditorField>
 
-      <EditorField label={isZh ? '简介' : 'Bio'}>
+      <EditorField label={t.editorBio}>
         <EditorTextarea
           rows={2}
           value={data.description ?? ''}
-          placeholder={isZh ? '一句话简介' : 'Short bio'}
+          placeholder={t.editorBioPlaceholder}
           onChange={(e) =>
             onChange({ ...data, description: e.target.value || undefined })
           }

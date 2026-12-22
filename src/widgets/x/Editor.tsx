@@ -10,7 +10,7 @@ import {
 import type { XWidgetData } from './types';
 
 export function XEditor({ data, onChange }: WidgetEditorProps<XWidgetData>) {
-  const { locale } = useI18n();
+  const { locale, t } = useI18n();
   const isZh = locale === 'zh';
   const [urlInput, setUrlInput] = useState(data.profileUrl);
   const [postUrlInput, setPostUrlInput] = useState(data.latestPostUrl ?? '');
@@ -63,7 +63,7 @@ export function XEditor({ data, onChange }: WidgetEditorProps<XWidgetData>) {
           latestPost: result.latestPost,
         });
       } catch {
-        if (!cancelled) setError(isZh ? '网络请求失败' : 'Network request failed');
+        if (!cancelled) setError(t.editorNetworkError);
       } finally {
         if (!cancelled) setLoading(false);
       }

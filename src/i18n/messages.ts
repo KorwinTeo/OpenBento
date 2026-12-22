@@ -69,6 +69,13 @@ export interface Messages {
   musicDefaultTitle: string;
   musicDefaultArtist: string;
 
+  // Shared widget editor labels
+  editorName: string;
+  editorBio: string;
+  editorBioPlaceholder: string;
+  editorNetworkError: string;
+  editorUploading: string;
+
   // Calendar
   weekdaysMon: readonly string[];
   weekdaysSun: readonly string[];
@@ -145,6 +152,12 @@ const zh: Messages = {
   autoSaveFailed: '自动保存失败',
   musicDefaultTitle: '音乐',
   musicDefaultArtist: '在背面上传音频或粘贴链接',
+
+  editorName: '昵称',
+  editorBio: '简介',
+  editorBioPlaceholder: '一句话简介',
+  editorNetworkError: '网络请求失败',
+  editorUploading: '上传中...',
 
   weekdaysMon: ['一', '二', '三', '四', '五', '六', '日'],
   weekdaysSun: ['日', '一', '二', '三', '四', '五', '六'],
@@ -226,6 +239,12 @@ const en: Messages = {
   autoSaveFailed: 'Auto-save failed',
   musicDefaultTitle: 'Music',
   musicDefaultArtist: 'Upload audio or paste a link on the back',
+
+  editorName: 'Name',
+  editorBio: 'Bio',
+  editorBioPlaceholder: 'Short bio',
+  editorNetworkError: 'Network request failed',
+  editorUploading: 'Uploading...',
 
   weekdaysMon: ['M', 'T', 'W', 'T', 'F', 'S', 'S'],
   weekdaysSun: ['S', 'M', 'T', 'W', 'T', 'F', 'S'],

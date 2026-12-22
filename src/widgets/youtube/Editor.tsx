@@ -9,7 +9,7 @@ export function YoutubeEditor({
   data,
   onChange,
 }: WidgetEditorProps<YoutubeWidgetData>) {
-  const { locale } = useI18n();
+  const { locale, t } = useI18n();
   const isZh = locale === 'zh';
   const [urlInput, setUrlInput] = useState(data.url);
   const [loading, setLoading] = useState(false);
@@ -51,7 +51,7 @@ export function YoutubeEditor({
           thumbnails: result.videos.map((v) => v.thumbnail),
         });
       } catch {
-        if (!cancelled) setError(isZh ? '网络请求失败' : 'Network request failed');
+        if (!cancelled) setError(t.editorNetworkError);
       } finally {
         if (!cancelled) setLoading(false);
       }

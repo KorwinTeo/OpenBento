@@ -1,44 +1,20 @@
 import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import { ImagePlus, Loader2, Upload, X } from 'lucide-react';
 import { useI18n } from '../../i18n';
-import { EditorField, EditorInput, type WidgetEditorProps } from '../../sdk';
+import {
+  EditorField,
+  EditorInput,
+  uploadImageFile,
+  type WidgetEditorProps,
+} from '../../sdk';
 import { fetchGithubProfile, parseGithubTarget } from './fetchGithubData';
 import type { GithubWidgetData } from './types';
-
-async function uploadCoverFile(file: File): Promise<string | null> {
-  if (import.meta.env.DEV) {
-    try {
-      const res = await fetch('/__bento/upload', {
-        method: 'POST',
-        headers: {
-          'X-Filename': encodeURIComponent(file.name),
-          'Content-Type': file.type || 'application/octet-stream',
-        },
-        body: file,
-      });
-      if (res.ok) {
-        const json = (await res.json()) as { url?: string };
-        if (json.url) return json.url;
-      }
-    } catch {
-      // fall through to FileReader
-    }
-  }
-
-  return new Promise<string | null>((resolve) => {
-    const reader = new FileReader();
-    reader.onload = () =>
-      resolve(typeof reader.result === 'string' ? reader.result : null);
-    reader.onerror = () => resolve(null);
-    reader.readAsDataURL(file);
-  });
-}
 
 export function GithubEditor({
   data,
   onChange,
 }: WidgetEditorProps<GithubWidgetData>) {
-  const { locale } = useI18n();
+  const { locale, t } = useI18n();
   const isZh = locale === 'zh';
   const initialUrl =
     data.url ||
@@ -100,7 +76,7 @@ export function GithubEditor({
           repos: result.repos,
         });
       } catch {
-        if (!cancelled) setError(isZh ? '网络请求失败' : 'Network request failed');
+        if (!cancelled) setError(t.editorNetworkError);
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -118,7 +94,7 @@ export function GithubEditor({
     if (!file) return;
     setUploadingCover(true);
     try {
-      const uploadedUrl = await uploadCoverFile(file);
+      const uploadedUrl = await uploadImageFile(file);
       if (uploadedUrl) {
         onChangeRef.current({
           ...dataRef.current,

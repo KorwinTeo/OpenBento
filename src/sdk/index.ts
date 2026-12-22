@@ -16,3 +16,4 @@ export {
   EditorTextarea,
 } from './primitives/EditorControls';
 export { extractUrlFromText } from './utils/extractUrl';
+export { uploadImageFile } from './utils/uploadFile';

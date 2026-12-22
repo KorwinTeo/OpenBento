@@ -46,6 +46,7 @@ export function CanvasLayout({ config }: CanvasLayoutProps) {
   );
   const lastPropConfigRef = useRef<string>(savedSnapshot);
 
+  // Sync local state when page.data.json is replaced externally (e.g. `npm run reset` during dev HMR)
   useEffect(() => {
     const nextSnapshot = JSON.stringify(config);
     if (nextSnapshot !== lastPropConfigRef.current) {

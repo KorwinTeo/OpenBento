@@ -462,6 +462,97 @@ export function sendSafeMediaResponse(
   res.end(fetched.body);
 }
 
+export async function fetchAllowedImage(
+  rawUrl: string,
+  options: {
+    isAllowedHost: (hostname: string) => boolean;
+    referer?: string;
+    userAgent?: string;
+    timeoutMs?: number;
+    maxBytes?: number;
+    redirectsLeft?: number;
+  },
+): Promise<{ status: number; contentType: string; body: Buffer }> {
+  const {
+    isAllowedHost,
+    referer,
+    userAgent = DEFAULT_BINARY_UA,
+    timeoutMs = 8000,
+    maxBytes = 10 * 1024 * 1024,
+    redirectsLeft = 2,
+  } = options;
+
+  const target = new URL(rawUrl);
+  if (
+    (target.protocol !== 'https:' && target.protocol !== 'http:') ||
+    isPrivateHost(target.hostname) ||
+    !isAllowedHost(target.hostname)
+  ) {
+    const err = new Error('Forbidden host');
+    (err as Error & { statusCode?: number }).statusCode = 403;
+    throw err;
+  }
+
+  const headers: Record<string, string> = {
+    'User-Agent': userAgent,
+    Accept: 'image/*',
+  };
+  if (referer) headers.Referer = referer;
+
+  const res = await fetch(target.toString(), {
+    headers,
+    redirect: 'manual',
+    signal: AbortSignal.timeout(timeoutMs),
+  });
+
+  if (res.status >= 300 && res.status < 400) {
+    const location = res.headers.get('location');
+    if (location && redirectsLeft > 0) {
+      const nextUrl = new URL(location, target).toString();
+      return fetchAllowedImage(nextUrl, {
+        ...options,
+        redirectsLeft: redirectsLeft - 1,
+      });
+    }
+    throw new Error('Blocked redirect');
+  }
+
+  const reader = res.body?.getReader();
+  if (!reader) {
+    return {
+      status: res.status,
+      contentType: inferBinaryContentType(
+        target.toString(),
+        res.headers.get('content-type') || '',
+      ),
+      body: Buffer.alloc(0),
+    };
+  }
+
+  const chunks: Buffer[] = [];
+  let total = 0;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    if (!value) continue;
+    total += value.byteLength;
+    if (total > maxBytes) {
+      await reader.cancel();
+      throw new Error('Image exceeds max size');
+    }
+    chunks.push(Buffer.from(value));
+  }
+
+  return {
+    status: res.status,
+    contentType: inferBinaryContentType(
+      target.toString(),
+      res.headers.get('content-type') || '',
+    ),
+    body: Buffer.concat(chunks),
+  };
+}
+
 export function logUpstreamError(scope: string, err: unknown): void {
   if (process.env.NODE_ENV === 'test') return;
   const message = err instanceof Error ? err.message : String(err);

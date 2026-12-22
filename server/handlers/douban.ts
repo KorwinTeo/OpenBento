@@ -1,5 +1,5 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { sendSafeMediaResponse } from '../proxyFetch.ts';
+import { fetchAllowedImage, sendSafeMediaResponse } from '../proxyFetch.ts';
 
 type DoubanSubjectKind = 'movie' | 'book' | 'music';
 
@@ -138,34 +138,17 @@ export async function handleDoubanRequest(
   const imgParam = reqUrl.searchParams.get('img');
   if (imgParam) {
     try {
-      const target = new URL(imgParam);
-      if (!isAllowedImageHost(target.hostname)) {
-        res.statusCode = 403;
-        res.end('Forbidden host');
-        return;
-      }
-      const imgRes = await fetch(imgParam, {
-        headers: {
-          'User-Agent': DESKTOP_UA,
-          Referer: 'https://www.douban.com/',
-          Accept: 'image/*',
-        },
-        signal: AbortSignal.timeout(8000),
+      const fetched = await fetchAllowedImage(imgParam, {
+        isAllowedHost: isAllowedImageHost,
+        userAgent: DESKTOP_UA,
+        referer: 'https://www.douban.com/',
+        timeoutMs: 8000,
       });
-      if (!imgRes.ok) {
-        res.statusCode = imgRes.status || 502;
-        res.end('Image fetch failed');
-        return;
-      }
-      const ab = await imgRes.arrayBuffer();
-      sendSafeMediaResponse(res, {
-        status: imgRes.status,
-        contentType: imgRes.headers.get('content-type') || 'image/jpeg',
-        body: Buffer.from(ab),
-      });
-    } catch {
-      res.statusCode = 502;
-      res.end('Image proxy error');
+      sendSafeMediaResponse(res, fetched);
+    } catch (err) {
+      const statusCode = (err as { statusCode?: number })?.statusCode;
+      res.statusCode = statusCode === 403 ? 403 : 502;
+      res.end(statusCode === 403 ? 'Forbidden host' : 'Image proxy error');
     }
     return;
   }

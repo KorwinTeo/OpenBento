@@ -14,6 +14,7 @@ import {
   EditorField,
   EditorInput,
   EditorTextarea,
+  uploadImageFile,
   type WidgetEditorProps,
 } from '../../sdk';
 import { useI18n } from '../../i18n';
@@ -54,35 +55,6 @@ const STATUS_OPTIONS: ShelfStatus[] = ['doing', 'done', 'wish'];
 
 function makeItemId(prefix = 'shelf'): string {
   return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
-}
-
-async function uploadCoverFile(file: File): Promise<string | null> {
-  if (import.meta.env.DEV) {
-    try {
-      const res = await fetch('/__bento/upload', {
-        method: 'POST',
-        headers: {
-          'X-Filename': encodeURIComponent(file.name),
-          'Content-Type': file.type || 'application/octet-stream',
-        },
-        body: file,
-      });
-      if (res.ok) {
-        const json = (await res.json()) as { url?: string };
-        if (json.url) return json.url;
-      }
-    } catch {
-      // fall through to FileReader
-    }
-  }
-
-  return new Promise<string | null>((resolve) => {
-    const reader = new FileReader();
-    reader.onload = () =>
-      resolve(typeof reader.result === 'string' ? reader.result : null);
-    reader.onerror = () => resolve(null);
-    reader.readAsDataURL(file);
-  });
 }
 
 function SegmentedControl<T extends string | number>({
@@ -140,6 +112,7 @@ export function ShelfEditor({
   const [uploadingId, setUploadingId] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const uploadTargetIdRef = useRef<string | null>(null);
+  const searchSeqRef = useRef(0);
 
   const items = data.items ?? [];
   const selectedIndex = items.findIndex((it) => it.id === selectedId);
@@ -165,6 +138,7 @@ export function ShelfEditor({
     const raw = query.trim();
     if (!raw) return;
 
+    const seq = ++searchSeqRef.current;
     setSearching(true);
     setSearchError(null);
 
@@ -172,6 +146,7 @@ export function ShelfEditor({
       const matchedUrl = extractShelfUrl(raw);
       if (matchedUrl) {
         const resolved = await resolveShelfUrl(matchedUrl);
+        if (seq !== searchSeqRef.current) return;
         if (resolved) {
           addItem({ ...resolved, id: makeItemId(resolved.source || 'shelf') });
           setQuery('');
@@ -187,6 +162,7 @@ export function ShelfEditor({
       }
 
       const list = await searchShelfItems(raw, { source });
+      if (seq !== searchSeqRef.current) return;
       setResults(list);
       if (list.length === 0) {
         setSearchError(
@@ -196,9 +172,10 @@ export function ShelfEditor({
         );
       }
     } catch {
+      if (seq !== searchSeqRef.current) return;
       setSearchError(isZh ? '搜索失败，请稍后重试' : 'Search failed, please try again');
     } finally {
-      setSearching(false);
+      if (seq === searchSeqRef.current) setSearching(false);
     }
   };
 
@@ -263,7 +240,7 @@ export function ShelfEditor({
 
     setUploadingId(targetId);
     try {
-      const url = await uploadCoverFile(file);
+      const url = await uploadImageFile(file);
       if (url) patchItem(targetId, { cover: url });
     } finally {
       setUploadingId(null);

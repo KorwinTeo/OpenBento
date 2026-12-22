@@ -257,7 +257,7 @@ const server = http.createServer((req, res) => {
     }
     const safePath = path.normalize(decodedPathname).replace(/^(\.\.[/\\])+/, '');
     const filePath = path.join(distDir, safePath);
-    if (!filePath.startsWith(distDir)) {
+    if (filePath !== distDir && !filePath.startsWith(`${distDir}${path.sep}`)) {
       res.statusCode = 403;
       res.end('Forbidden');
       return;

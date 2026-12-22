@@ -14,7 +14,7 @@ export function ZhihuEditor({
   data,
   onChange,
 }: WidgetEditorProps<ZhihuWidgetData>) {
-  const { locale } = useI18n();
+  const { locale, t } = useI18n();
   const isZh = locale === 'zh';
   const [urlInput, setUrlInput] = useState(data.url);
   const [loading, setLoading] = useState(false);
@@ -73,7 +73,7 @@ export function ZhihuEditor({
         </div>
       </EditorField>
 
-      <EditorField label={isZh ? '昵称' : 'Name'}>
+      <EditorField label={t.editorName}>
         <EditorInput
           type="text"
           value={data.name}
@@ -82,11 +82,11 @@ export function ZhihuEditor({
         />
       </EditorField>
 
-      <EditorField label={isZh ? '简介' : 'Bio'}>
+      <EditorField label={t.editorBio}>
         <EditorTextarea
           rows={2}
           value={data.headline ?? ''}
-          placeholder={isZh ? '一句话简介' : 'Short bio'}
+          placeholder={t.editorBioPlaceholder}
           onChange={(e) =>
             onChange({ ...data, headline: e.target.value || undefined })
           }

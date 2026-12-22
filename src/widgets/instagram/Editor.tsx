@@ -13,7 +13,7 @@ export function InstagramEditor({
   data,
   onChange,
 }: WidgetEditorProps<InstagramWidgetData>) {
-  const { locale } = useI18n();
+  const { locale, t } = useI18n();
   const isZh = locale === 'zh';
   const [urlInput, setUrlInput] = useState(data.url || data.username);
   const [loading, setLoading] = useState(false);
@@ -51,7 +51,7 @@ export function InstagramEditor({
         lastSyncedRef.current = result.username;
         onChangeRef.current(result);
       } catch {
-        if (!cancelled) setError(isZh ? '网络请求失败' : 'Network request failed');
+        if (!cancelled) setError(t.editorNetworkError);
       } finally {
         if (!cancelled) setLoading(false);
       }

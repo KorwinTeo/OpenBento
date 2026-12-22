@@ -1,4 +1,4 @@
-import { execFile, execFileSync } from 'node:child_process';
+import { execFile } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { promisify } from 'node:util';
@@ -49,7 +49,7 @@ const UPLOAD_MIME: Record<string, string> = {
   '.opus': 'audio/opus',
 };
 
-function sanitizeUploadName(originalName: string): string {
+export function sanitizeUploadName(originalName: string): string {
   const parsedExt = path.extname(originalName || 'upload.bin').toLowerCase();
   const parsedBase = path
     .basename(originalName || 'upload', path.extname(originalName || 'upload.bin'))
@@ -59,7 +59,7 @@ function sanitizeUploadName(originalName: string): string {
   return `${Date.now()}-${parsedBase || 'media'}${parsedExt || '.bin'}`;
 }
 
-function convertImageToJpeg(inputPath: string, outputPath: string): boolean {
+async function convertImageToJpeg(inputPath: string, outputPath: string): Promise<boolean> {
   const attempts: Array<{ cmd: string; args: string[] }> = [];
   if (process.platform === 'darwin') {
     attempts.push({
@@ -74,7 +74,7 @@ function convertImageToJpeg(inputPath: string, outputPath: string): boolean {
 
   for (const { cmd, args } of attempts) {
     try {
-      execFileSync(cmd, args, { timeout: 15_000, stdio: 'ignore' });
+      await execFileAsync(cmd, args, { timeout: 15_000 });
       if (fs.existsSync(outputPath) && fs.statSync(outputPath).size > 0) {
         return true;
       }
@@ -85,7 +85,11 @@ function convertImageToJpeg(inputPath: string, outputPath: string): boolean {
   return false;
 }
 
-function convertImageToWebp(inputPath: string, outputPath: string, ext: string): boolean {
+async function convertImageToWebp(
+  inputPath: string,
+  outputPath: string,
+  ext: string,
+): Promise<boolean> {
   let sourcePath = inputPath;
   let tmpPng: string | null = null;
 
@@ -93,9 +97,8 @@ function convertImageToWebp(inputPath: string, outputPath: string, ext: string):
     if (process.platform === 'darwin' && APPLE_RAW_EXTS.has(ext)) {
       const candidate = `${inputPath}.pre.png`;
       try {
-        execFileSync('sips', ['-s', 'format', 'png', inputPath, '--out', candidate], {
+        await execFileAsync('sips', ['-s', 'format', 'png', inputPath, '--out', candidate], {
           timeout: 15_000,
-          stdio: 'ignore',
         });
         if (fs.existsSync(candidate) && fs.statSync(candidate).size > 0) {
           tmpPng = candidate;
@@ -136,7 +139,7 @@ function convertImageToWebp(inputPath: string, outputPath: string, ext: string):
 
     for (const { cmd, args } of attempts) {
       try {
-        execFileSync(cmd, args, { timeout: 20_000, stdio: 'ignore' });
+        await execFileAsync(cmd, args, { timeout: 20_000 });
         if (fs.existsSync(outputPath) && fs.statSync(outputPath).size > 0) {
           return true;
         }
@@ -212,10 +215,10 @@ export async function persistUpload(
 
     try {
       fs.writeFileSync(tmpIn, buffer);
-      if (convertImageToWebp(tmpIn, outWebp, ext)) {
+      if (await convertImageToWebp(tmpIn, outWebp, ext)) {
         return webpName;
       }
-      if (CONVERTIBLE_IMAGE_EXTS.has(ext) && convertImageToJpeg(tmpIn, outJpg)) {
+      if (CONVERTIBLE_IMAGE_EXTS.has(ext) && (await convertImageToJpeg(tmpIn, outJpg))) {
         return jpgName;
       }
     } finally {
@@ -308,6 +311,9 @@ export function createUploadHandler(uploadsDir: string) {
     const chunks: Buffer[] = [];
     let totalBytes = 0;
     let aborted = false;
+    req.on('error', () => {
+      aborted = true;
+    });
     req.on('data', (chunk: Buffer) => {
       if (aborted) return;
       totalBytes += chunk.length;
@@ -417,8 +423,10 @@ export function createUploadHandler(uploadsDir: string) {
         res.setHeader('Content-Type', 'application/json');
         res.end(JSON.stringify({ ok: true, url: `/uploads/${savedName}` }));
       } catch (err) {
-        res.statusCode = 500;
-        res.setHeader('Content-Type', 'application/json');
+        if (!res.headersSent) {
+          res.statusCode = 500;
+          res.setHeader('Content-Type', 'application/json');
+        }
         res.end(
           JSON.stringify({
             ok: false,

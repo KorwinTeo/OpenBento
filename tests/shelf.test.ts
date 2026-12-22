@@ -1,8 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  collectWithSoftDeadline,
+  dedupeResults,
   isAllowedShelfImageHost,
   parseShelfSubjectUrl,
+  type ShelfSearchResult,
 } from '../server/handlers/shelf.ts';
 
 test('parseShelfSubjectUrl parses Douban subjects and rejects /people/ profiles', () => {
@@ -94,4 +97,69 @@ test('isAllowedShelfImageHost allowlists Douban, Bangumi, TMDB and rejects other
   for (const host of blocked) {
     assert.equal(isAllowedShelfImageHost(host), false, `Expected ${host} blocked`);
   }
+});
+
+test('collectWithSoftDeadline returns fast results without waiting for slow source', async () => {
+  const fast: ShelfSearchResult[] = [
+    {
+      id: 'douban-movie-1',
+      title: 'Test Movie',
+      kind: 'movie',
+      cover: '',
+      url: 'https://movie.douban.com/subject/1/',
+      source: 'douban',
+    },
+  ];
+  const slow = new Promise<ShelfSearchResult[]>((resolve) => {
+    const t = setTimeout(() => resolve([]), 500);
+    t.unref?.();
+  });
+
+  const start = Date.now();
+  const groups = await collectWithSoftDeadline([Promise.resolve(fast), slow], 50, 400);
+  const elapsed = Date.now() - start;
+
+  assert.equal(groups.length, 1);
+  assert.equal(groups[0][0].id, 'douban-movie-1');
+  assert.ok(elapsed < 250, `Expected soft deadline return <250ms, got ${elapsed}ms`);
+});
+
+test('dedupeResults interleaves and deduplicates by id and source+title+year', () => {
+  const douban: ShelfSearchResult[] = [
+    {
+      id: 'd-1',
+      title: 'Alpha',
+      kind: 'movie',
+      cover: '',
+      year: '2024',
+      url: 'https://movie.douban.com/subject/1/',
+      source: 'douban',
+    },
+    {
+      id: 'd-2',
+      title: 'Alpha',
+      kind: 'movie',
+      cover: '',
+      year: '2024',
+      url: 'https://movie.douban.com/subject/2/',
+      source: 'douban',
+    },
+  ];
+  const bangumi: ShelfSearchResult[] = [
+    {
+      id: 'b-1',
+      title: 'Alpha',
+      kind: 'anime',
+      cover: '',
+      year: '2024',
+      url: 'https://bgm.tv/subject/1',
+      source: 'bangumi',
+    },
+  ];
+
+  const out = dedupeResults([douban, bangumi]);
+  assert.deepEqual(
+    out.map((item) => item.id),
+    ['d-1', 'b-1'],
+  );
 });

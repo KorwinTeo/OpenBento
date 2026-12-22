@@ -5,6 +5,7 @@ import {
   EditorField,
   EditorInput,
   EditorTextarea,
+  uploadImageFile,
   type WidgetEditorProps,
 } from '../../sdk';
 import type { WeChatWidgetData } from './types';
@@ -13,7 +14,7 @@ export function WeChatEditor({
   data,
   onChange,
 }: WidgetEditorProps<WeChatWidgetData>) {
-  const { locale } = useI18n();
+  const { locale, t } = useI18n();
   const fileRef = useRef<HTMLInputElement | null>(null);
   const [uploading, setUploading] = useState(false);
 
@@ -27,33 +28,9 @@ export function WeChatEditor({
 
     setUploading(true);
     try {
-      if (import.meta.env.DEV) {
-        const res = await fetch('/__bento/upload', {
-          method: 'POST',
-          headers: {
-            'X-Filename': encodeURIComponent(file.name),
-            'Content-Type': file.type || 'application/octet-stream',
-          },
-          body: file,
-        });
-        if (res.ok) {
-          const json = (await res.json()) as { url?: string };
-          if (json.url) {
-            update({ qrCode: json.url });
-            return;
-          }
-        }
-      }
-
-      const dataUrl = await new Promise<string>((resolve) => {
-        const reader = new FileReader();
-        reader.onload = () =>
-          resolve(typeof reader.result === 'string' ? reader.result : '');
-        reader.onerror = () => resolve('');
-        reader.readAsDataURL(file);
-      });
-      if (dataUrl) {
-        update({ qrCode: dataUrl });
+      const uploadedUrl = await uploadImageFile(file);
+      if (uploadedUrl) {
+        update({ qrCode: uploadedUrl });
       }
     } finally {
       setUploading(false);
@@ -128,7 +105,7 @@ export function WeChatEditor({
         <span className="relative h-5 w-9 shrink-0 rounded-full bg-black/15 transition-colors peer-checked:bg-[#07C160] after:absolute after:top-0.5 after:left-0.5 after:h-4 after:w-4 after:rounded-full after:bg-white after:shadow-sm after:transition-transform peer-checked:after:translate-x-4" />
       </label>
 
-      <EditorField label={locale === 'zh' ? '昵称' : 'Name'}>
+      <EditorField label={t.editorName}>
         <EditorInput
           type="text"
           value={data.name}
@@ -137,11 +114,11 @@ export function WeChatEditor({
         />
       </EditorField>
 
-      <EditorField label={locale === 'zh' ? '简介' : 'Bio'}>
+      <EditorField label={t.editorBio}>
         <EditorTextarea
           rows={2}
           value={data.bio ?? ''}
-          placeholder={locale === 'zh' ? '一句话简介' : 'Short bio'}
+          placeholder={t.editorBioPlaceholder}
           onChange={(e) => update({ bio: e.target.value || undefined })}
         />
       </EditorField>
