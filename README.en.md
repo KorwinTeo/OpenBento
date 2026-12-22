@@ -120,7 +120,7 @@ tests/                  # Zero-dependency Node unit tests
 - `npm start` — Run hardened Node.js production server
 - `npm test` — Run unit tests (`node --test tests/*.test.ts`)
 - `npm run prune -- --yes` — Remove unreferenced files in `public/uploads/`
-- `npm run sync-claude-ips` — Fetch Anthropic crawler IP ranges and generate `deploy/nginx-block-claude.conf` for 1Panel / Nginx
+- `npm run sync-claude-ips` — Fetch Anthropic crawler IP ranges and generate `deploy/nginx-block-claude.conf` for Nginx
 - `npm run reset -- --yes` — Reset to a clean starter template (clears `public/uploads/` and removes `dist/`)
 
 ---

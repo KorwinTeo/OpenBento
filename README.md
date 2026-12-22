@@ -132,7 +132,7 @@ tests/                  # 零依赖 Node 单元测试（npm test）
 | `npm start` | 启动加固版 Node.js 生产服务 |
 | `npm test` | 运行单元测试 |
 | `npm run prune -- --yes` | 清理 `public/uploads/` 中未被 `page.data.json` 引用的冗余文件 |
-| `npm run sync-claude-ips` | 拉取 Anthropic 官方爬虫 IP 段并生成 `deploy/nginx-block-claude.conf`（供 1Panel Nginx 使用） |
+| `npm run sync-claude-ips` | 拉取 Anthropic 官方爬虫 IP 段并生成 `deploy/nginx-block-claude.conf`（供Nginx 使用） |
 | `npm run reset -- --yes` | 一键重置为空白模板（同时清空 `public/uploads/` 并删除 `dist/`） |
 
 ---
