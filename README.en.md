@@ -18,7 +18,7 @@
   <img src="https://img.shields.io/badge/TypeScript-5.8-111111?style=flat-square&logo=typescript" alt="TypeScript" />
   <img src="https://img.shields.io/badge/Tailwind_CSS-v4-111111?style=flat-square&logo=tailwindcss" alt="Tailwind CSS v4" />
   <img src="https://img.shields.io/badge/Widgets-30-34D399?style=flat-square" alt="30 Widgets" />
-  <img src="https://img.shields.io/badge/License-MIT-111111?style=flat-square" alt="MIT License" />
+  <img src="https://img.shields.io/badge/License-MITNC--1.0-111111?style=flat-square" alt="MITNC-1.0 License" />
 </p>
 
 <p align="center">
@@ -120,6 +120,7 @@ tests/                  # Zero-dependency Node unit tests
 - `npm start` — Run hardened Node.js production server
 - `npm test` — Run unit tests (`node --test tests/*.test.ts`)
 - `npm run prune -- --yes` — Remove unreferenced files in `public/uploads/`
+- `npm run sync-claude-ips` — Fetch Anthropic crawler IP ranges and generate `deploy/nginx-block-claude.conf` for 1Panel / Nginx
 - `npm run reset -- --yes` — Reset to a clean starter template (clears `public/uploads/` and removes `dist/`)
 
 ---
@@ -132,4 +133,4 @@ A heartfelt tribute to **[Bento.me](https://bento.me)** — thank you for creati
 
 ## License
 
-[MIT](./LICENSE) © 2026 Korwin
+[MITNC-1.0](./LICENSE) © 2026 Korwin

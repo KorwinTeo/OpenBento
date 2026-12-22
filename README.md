@@ -18,7 +18,7 @@
   <img src="https://img.shields.io/badge/TypeScript-5.8-111111?style=flat-square&logo=typescript" alt="TypeScript" />
   <img src="https://img.shields.io/badge/Tailwind_CSS-v4-111111?style=flat-square&logo=tailwindcss" alt="Tailwind CSS v4" />
   <img src="https://img.shields.io/badge/Widgets-30-34D399?style=flat-square" alt="30 Widgets" />
-  <img src="https://img.shields.io/badge/License-MIT-111111?style=flat-square" alt="MIT License" />
+  <img src="https://img.shields.io/badge/License-MITNC--1.0-111111?style=flat-square" alt="MITNC-1.0 License" />
 </p>
 
 <p align="center">
@@ -132,6 +132,7 @@ tests/                  # 零依赖 Node 单元测试（npm test）
 | `npm start` | 启动加固版 Node.js 生产服务 |
 | `npm test` | 运行单元测试 |
 | `npm run prune -- --yes` | 清理 `public/uploads/` 中未被 `page.data.json` 引用的冗余文件 |
+| `npm run sync-claude-ips` | 拉取 Anthropic 官方爬虫 IP 段并生成 `deploy/nginx-block-claude.conf`（供 1Panel Nginx 使用） |
 | `npm run reset -- --yes` | 一键重置为空白模板（同时清空 `public/uploads/` 并删除 `dist/`） |
 
 ---
@@ -144,4 +145,4 @@ tests/                  # 零依赖 Node 单元测试（npm test）
 
 ## License
 
-[MIT](./LICENSE) © 2026 Korwin
+[MITNC-1.0](./LICENSE) © 2026 Korwin
