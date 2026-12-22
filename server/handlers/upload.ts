@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { IncomingMessage, ServerResponse } from 'node:http';
@@ -5,6 +6,7 @@ import { extractAudioMetadata } from './audioMetadata.ts';
 import { logUpstreamError } from '../proxyFetch.ts';
 
 const AUDIO_EXTS = new Set(['.mp3', '.m4a', '.wav', '.flac', '.aac', '.oga', '.opus', '.ogg']);
+const CONVERTIBLE_IMAGE_EXTS = new Set(['.heic', '.heif', '.tif', '.tiff', '.bmp', '.dng']);
 const MAX_UPLOAD_BYTES = 50 * 1024 * 1024; // 50 MB
 
 const UPLOAD_MIME: Record<string, string> = {
@@ -15,6 +17,8 @@ const UPLOAD_MIME: Record<string, string> = {
   '.gif': 'image/gif',
   '.svg': 'image/svg+xml',
   '.avif': 'image/avif',
+  '.bmp': 'image/bmp',
+  '.ico': 'image/x-icon',
   '.mp4': 'video/mp4',
   '.webm': 'video/webm',
   '.mov': 'video/quicktime',
@@ -37,6 +41,64 @@ function sanitizeUploadName(originalName: string): string {
     .replace(/-+/g, '-')
     .replace(/^-|-$/g, '');
   return `${Date.now()}-${parsedBase || 'media'}${parsedExt || '.bin'}`;
+}
+
+function convertImageToJpeg(inputPath: string, outputPath: string): boolean {
+  const attempts: Array<{ cmd: string; args: string[] }> = [];
+  if (process.platform === 'darwin') {
+    attempts.push({
+      cmd: 'sips',
+      args: ['-s', 'format', 'jpeg', '-s', 'formatOptions', '92', inputPath, '--out', outputPath],
+    });
+  }
+  attempts.push(
+    { cmd: 'magick', args: [inputPath, '-auto-orient', '-quality', '92', outputPath] },
+    { cmd: 'ffmpeg', args: ['-y', '-i', inputPath, '-q:v', '2', outputPath] },
+  );
+
+  for (const { cmd, args } of attempts) {
+    try {
+      execFileSync(cmd, args, { timeout: 15_000, stdio: 'ignore' });
+      if (fs.existsSync(outputPath) && fs.statSync(outputPath).size > 0) {
+        return true;
+      }
+    } catch {
+      // Try next converter
+    }
+  }
+  return false;
+}
+
+function persistUpload(uploadsDir: string, finalName: string, buffer: Buffer): string | null {
+  const ext = path.extname(finalName).toLowerCase();
+
+  if (CONVERTIBLE_IMAGE_EXTS.has(ext)) {
+    const base = path.basename(finalName, ext);
+    const tmpIn = path.join(uploadsDir, `.tmp-${process.pid}-${Date.now()}-${base}${ext}`);
+    const jpgName = `${base}.jpg`;
+    const outJpg = path.join(uploadsDir, jpgName);
+    try {
+      fs.writeFileSync(tmpIn, buffer);
+      if (convertImageToJpeg(tmpIn, outJpg)) {
+        return jpgName;
+      }
+    } finally {
+      try {
+        if (fs.existsSync(tmpIn)) fs.unlinkSync(tmpIn);
+      } catch {
+        // ignore cleanup error
+      }
+    }
+    if (UPLOAD_MIME[ext]) {
+      fs.writeFileSync(path.join(uploadsDir, finalName), buffer);
+      return finalName;
+    }
+    return null;
+  }
+
+  if (!UPLOAD_MIME[ext]) return null;
+  fs.writeFileSync(path.join(uploadsDir, finalName), buffer);
+  return finalName;
 }
 
 export function createUploadsStaticHandler(uploadsDir: string) {
@@ -140,13 +202,13 @@ export function createUploadHandler(uploadsDir: string) {
           }
           const finalName = sanitizeUploadName(decodedName);
           const ext = path.extname(finalName).toLowerCase();
-          if (!UPLOAD_MIME[ext]) {
+          const savedName = persistUpload(uploadsDir, finalName, rawBuffer);
+          if (!savedName) {
             res.statusCode = 415;
             res.setHeader('Content-Type', 'application/json');
             res.end(JSON.stringify({ ok: false, error: 'Unsupported file type' }));
             return;
           }
-          fs.writeFileSync(path.join(uploadsDir, finalName), rawBuffer);
 
           const payload: {
             ok: true;
@@ -156,7 +218,7 @@ export function createUploadHandler(uploadsDir: string) {
             artist?: string;
           } = {
             ok: true,
-            url: `/uploads/${finalName}`,
+            url: `/uploads/${savedName}`,
           };
 
           if (AUDIO_EXTS.has(ext)) {
@@ -193,21 +255,21 @@ export function createUploadHandler(uploadsDir: string) {
           return;
         }
         const finalName = sanitizeUploadName(parsed.filename || 'avatar.png');
-        const ext = path.extname(finalName).toLowerCase();
-        if (!UPLOAD_MIME[ext]) {
+        const savedName = persistUpload(
+          uploadsDir,
+          finalName,
+          Buffer.from(match[2], 'base64'),
+        );
+        if (!savedName) {
           res.statusCode = 415;
           res.setHeader('Content-Type', 'application/json');
           res.end(JSON.stringify({ ok: false, error: 'Unsupported file type' }));
           return;
         }
-        fs.writeFileSync(
-          path.join(uploadsDir, finalName),
-          Buffer.from(match[2], 'base64'),
-        );
 
         res.statusCode = 200;
         res.setHeader('Content-Type', 'application/json');
-        res.end(JSON.stringify({ ok: true, url: `/uploads/${finalName}` }));
+        res.end(JSON.stringify({ ok: true, url: `/uploads/${savedName}` }));
       } catch (err) {
         res.statusCode = 500;
         res.setHeader('Content-Type', 'application/json');

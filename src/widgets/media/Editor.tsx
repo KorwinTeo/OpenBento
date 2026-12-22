@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState, type ChangeEvent } from 'react';
-import { Loader2, Play, Upload, X } from 'lucide-react';
+import { Loader2, Play, Plus, Upload, X } from 'lucide-react';
 import { EditorField, EditorInput, type WidgetEditorProps } from '../../sdk';
 import type {
   MediaCaptionAlign,
   MediaFit,
   MediaPosition,
+  MediaSlide,
   MediaWidgetData,
 } from './types';
 
@@ -16,7 +17,7 @@ const CAPTION_ALIGN_OPTIONS: Array<{ value: MediaCaptionAlign; label: string }> 
 
 const FIT_OPTIONS: Array<{ value: MediaFit; label: string }> = [
   { value: 'cover', label: '铺满' },
-  { value: 'contain', label: '完整画框' },
+  { value: 'contain', label: '完整' },
 ];
 
 const POSITION_OPTIONS: Array<{ value: MediaPosition; label: string }> = [
@@ -27,7 +28,15 @@ const POSITION_OPTIONS: Array<{ value: MediaPosition; label: string }> = [
   { value: 'right', label: '偏右' },
 ];
 
+const INTERVAL_OPTIONS: Array<{ value: number; label: string }> = [
+  { value: 3, label: '3秒' },
+  { value: 4, label: '4秒' },
+  { value: 6, label: '6秒' },
+  { value: 0, label: '关闭' },
+];
+
 const DEFAULT_MEDIA_IMAGE = '/screens/media-default.svg';
+const NON_NATIVE_IMAGE_EXT_RE = /\.(heic|heif|tif|tiff|dng)$/i;
 
 function getDisplayFilename(url?: string, fallback = '已上传媒体'): string {
   if (!url) return fallback;
@@ -42,105 +51,307 @@ function getDisplayFilename(url?: string, fallback = '已上传媒体'): string 
   }
 }
 
+async function uploadSingleFile(
+  file: File,
+): Promise<{ url: string; isVideo: boolean } | { error: string }> {
+  const isVideo = file.type.startsWith('video/');
+  const isNonNativeImage = NON_NATIVE_IMAGE_EXT_RE.test(file.name);
+
+  if (import.meta.env.DEV) {
+    try {
+      const res = await fetch('/__bento/upload', {
+        method: 'POST',
+        headers: {
+          'X-Filename': encodeURIComponent(file.name),
+          'Content-Type': file.type || 'application/octet-stream',
+        },
+        body: file,
+      });
+      if (res.ok) {
+        const json = (await res.json()) as { url?: string };
+        if (json.url) {
+          return { url: json.url, isVideo };
+        }
+      }
+    } catch {
+      // fall through
+    }
+  }
+
+  if (isVideo) {
+    return { url: URL.createObjectURL(file), isVideo: true };
+  }
+
+  if (isNonNativeImage) {
+    return {
+      error: '该图片格式需要转换后才能显示，请重试或导出为 JPG / PNG / WebP',
+    };
+  }
+
+  const dataUrl = await new Promise<string>((resolve) => {
+    const reader = new FileReader();
+    reader.onload = () =>
+      resolve(typeof reader.result === 'string' ? reader.result : '');
+    reader.onerror = () => resolve('');
+    reader.readAsDataURL(file);
+  });
+
+  if (!dataUrl) {
+    return { error: '读取文件失败，请重试' };
+  }
+  return { url: dataUrl, isVideo: false };
+}
+
 export function MediaEditor({
   data,
   onChange,
 }: WidgetEditorProps<MediaWidgetData>) {
   const fileRef = useRef<HTMLInputElement | null>(null);
+  const addMoreRef = useRef<HTMLInputElement | null>(null);
   const uploadSeqRef = useRef(0);
-  const blobUrlRef = useRef<string | null>(null);
+  const blobUrlsRef = useRef<Set<string>>(new Set());
+  const dataRef = useRef(data);
+  dataRef.current = data;
+  const onChangeRef = useRef(onChange);
+  onChangeRef.current = onChange;
+
   const [uploading, setUploading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [selectedSlideIdx, setSelectedSlideIdx] = useState(0);
 
   useEffect(() => {
     return () => {
-      if (blobUrlRef.current) {
-        URL.revokeObjectURL(blobUrlRef.current);
-        blobUrlRef.current = null;
+      for (const u of blobUrlsRef.current) {
+        URL.revokeObjectURL(u);
       }
+      blobUrlsRef.current.clear();
     };
   }, []);
 
   const update = (patch: Partial<MediaWidgetData>) =>
     onChange({ ...data, ...patch });
 
-  const handleFileChange = async (e: ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
+  const slides =
+    data.slides && data.slides.length > 0 ? data.slides : null;
+  const isCarousel = Boolean(!data.video && slides && slides.length > 1);
+  const isVideo = Boolean(data.video);
+  const hasCustomMedia = Boolean(
+    isCarousel || data.video || (data.image && data.image !== DEFAULT_MEDIA_IMAGE),
+  );
+  const safeSlideIdx =
+    slides && slides.length > 0 ? Math.min(selectedSlideIdx, slides.length - 1) : 0;
+
+  const trackBlob = (url: string) => {
+    if (url.startsWith('blob:')) blobUrlsRef.current.add(url);
+  };
+
+  const handlePrimaryUpload = async (e: ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files ?? []);
     e.target.value = '';
-    if (!file) return;
+    if (files.length === 0) return;
 
     const seq = ++uploadSeqRef.current;
-    const isVideo = file.type.startsWith('video/');
     setUploading(true);
+    setError(null);
 
     try {
-      if (import.meta.env.DEV) {
-        const res = await fetch('/__bento/upload', {
-          method: 'POST',
-          headers: {
-            'X-Filename': encodeURIComponent(file.name),
-            'Content-Type': file.type || 'application/octet-stream',
-          },
-          body: file,
-        });
-        if (seq !== uploadSeqRef.current) return;
-        if (res.ok) {
-          const json = (await res.json()) as { url?: string };
+      // Multi-file image selection -> create carousel directly
+      if (files.length > 1) {
+        const uploadedSlides: MediaSlide[] = [];
+        let firstError: string | null = null;
+        for (const file of files) {
+          if (file.type.startsWith('video/')) continue;
+          const result = await uploadSingleFile(file);
           if (seq !== uploadSeqRef.current) return;
-          if (json.url) {
-            if (blobUrlRef.current) {
-              URL.revokeObjectURL(blobUrlRef.current);
-              blobUrlRef.current = null;
-            }
-            update(
-              isVideo
-                ? { video: json.url, image: undefined }
-                : { image: json.url, video: undefined, sound: undefined },
-            );
-            return;
+          if ('error' in result) {
+            firstError = firstError ?? result.error;
+          } else {
+            trackBlob(result.url);
+            uploadedSlides.push({ image: result.url });
           }
         }
-      }
-
-      if (isVideo) {
-        const nextBlobUrl = URL.createObjectURL(file);
-        if (seq !== uploadSeqRef.current) {
-          URL.revokeObjectURL(nextBlobUrl);
+        if (uploadedSlides.length === 0) {
+          if (firstError) setError(firstError);
           return;
         }
-        if (blobUrlRef.current) {
-          URL.revokeObjectURL(blobUrlRef.current);
+        if (firstError) setError(firstError);
+        if (uploadedSlides.length === 1) {
+          onChangeRef.current({
+            ...dataRef.current,
+            image: uploadedSlides[0].image,
+            video: undefined,
+            sound: undefined,
+            slides: undefined,
+            interval: undefined,
+          });
+        } else {
+          onChangeRef.current({
+            ...dataRef.current,
+            image: uploadedSlides[0].image,
+            video: undefined,
+            sound: undefined,
+            slides: uploadedSlides,
+            interval: dataRef.current.interval ?? 4,
+          });
+          setSelectedSlideIdx(0);
         }
-        blobUrlRef.current = nextBlobUrl;
-        update({ video: nextBlobUrl, image: undefined });
         return;
       }
 
-      const dataUrl = await new Promise<string>((resolve) => {
-        const reader = new FileReader();
-        reader.onload = () =>
-          resolve(typeof reader.result === 'string' ? reader.result : '');
-        reader.onerror = () => resolve('');
-        reader.readAsDataURL(file);
-      });
+      // Single file replace
+      const result = await uploadSingleFile(files[0]);
       if (seq !== uploadSeqRef.current) return;
-      if (dataUrl) {
-        if (blobUrlRef.current) {
-          URL.revokeObjectURL(blobUrlRef.current);
-          blobUrlRef.current = null;
-        }
-        update({ image: dataUrl, video: undefined, sound: undefined });
+      if ('error' in result) {
+        setError(result.error);
+        return;
+      }
+      trackBlob(result.url);
+      if (result.isVideo) {
+        onChangeRef.current({
+          ...dataRef.current,
+          video: result.url,
+          image: undefined,
+          slides: undefined,
+          interval: undefined,
+        });
+      } else {
+        onChangeRef.current({
+          ...dataRef.current,
+          image: result.url,
+          video: undefined,
+          sound: undefined,
+          slides: undefined,
+          interval: undefined,
+        });
       }
     } finally {
-      if (seq === uploadSeqRef.current) {
-        setUploading(false);
-      }
+      if (seq === uploadSeqRef.current) setUploading(false);
     }
   };
 
-  const isVideo = Boolean(data.video);
-  const hasCustomMedia = Boolean(
-    data.video || (data.image && data.image !== DEFAULT_MEDIA_IMAGE),
-  );
+  const handleAddSlides = async (e: ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files ?? []).filter(
+      (f) => !f.type.startsWith('video/'),
+    );
+    e.target.value = '';
+    if (files.length === 0) return;
+
+    const seq = ++uploadSeqRef.current;
+    setUploading(true);
+    setError(null);
+
+    try {
+      const added: MediaSlide[] = [];
+      let firstError: string | null = null;
+      for (const file of files) {
+        const result = await uploadSingleFile(file);
+        if (seq !== uploadSeqRef.current) return;
+        if ('error' in result) {
+          firstError = firstError ?? result.error;
+        } else {
+          trackBlob(result.url);
+          added.push({ image: result.url });
+        }
+      }
+      if (firstError) setError(firstError);
+      if (added.length === 0) return;
+
+      const curr = dataRef.current;
+      const baseSlides: MediaSlide[] =
+        curr.slides && curr.slides.length > 0
+          ? [...curr.slides]
+          : curr.image && curr.image !== DEFAULT_MEDIA_IMAGE
+            ? [
+                {
+                  image: curr.image,
+                  caption: curr.caption,
+                  url: curr.url,
+                  position: curr.position,
+                },
+              ]
+            : [];
+      const nextSlides = [...baseSlides, ...added];
+
+      onChangeRef.current({
+        ...curr,
+        image: nextSlides[0].image,
+        video: undefined,
+        sound: undefined,
+        url: nextSlides.length > 1 ? undefined : curr.url,
+        slides: nextSlides.length > 1 ? nextSlides : undefined,
+        interval: curr.interval ?? 4,
+      });
+      setSelectedSlideIdx(nextSlides.length - 1);
+    } finally {
+      if (seq === uploadSeqRef.current) setUploading(false);
+    }
+  };
+
+  const handleRemoveSlide = (idx: number) => {
+    if (!slides) return;
+    const nextSlides = slides.filter((_, i) => i !== idx);
+    if (nextSlides.length === 0) {
+      update({
+        image: DEFAULT_MEDIA_IMAGE,
+        video: undefined,
+        sound: undefined,
+        fit: undefined,
+        position: undefined,
+        slides: undefined,
+        interval: undefined,
+        caption: undefined,
+        url: undefined,
+      });
+      setSelectedSlideIdx(0);
+      return;
+    }
+    if (nextSlides.length === 1) {
+      update({
+        image: nextSlides[0].image,
+        caption: nextSlides[0].caption,
+        url: nextSlides[0].url,
+        position: nextSlides[0].position ?? data.position,
+        slides: undefined,
+        interval: undefined,
+      });
+      setSelectedSlideIdx(0);
+      return;
+    }
+    update({
+      image: nextSlides[0].image,
+      slides: nextSlides,
+    });
+    setSelectedSlideIdx((prev) => Math.min(prev, nextSlides.length - 1));
+  };
+
+  const handleSlideCaptionChange = (idx: number, val: string) => {
+    if (!slides) return;
+    const nextSlides = slides.map((s, i) =>
+      i === idx ? { ...s, caption: val || undefined } : s,
+    );
+    update({ slides: nextSlides });
+  };
+
+  const handleSlideUrlChange = (idx: number, val: string) => {
+    if (!slides) return;
+    const nextSlides = slides.map((s, i) =>
+      i === idx ? { ...s, url: val || undefined } : s,
+    );
+    update({ slides: nextSlides, url: undefined });
+  };
+
+  const handleSlidePositionChange = (idx: number, pos: MediaPosition) => {
+    if (!slides) return;
+    const nextSlides = slides.map((s, i) =>
+      i === idx ? { ...s, position: pos } : s,
+    );
+    update({ slides: nextSlides });
+  };
+
+  const hasAnyCaption = isCarousel
+    ? Boolean(slides?.some((s) => s.caption?.trim()))
+    : Boolean(data.caption?.trim());
+
   const filename = getDisplayFilename(
     isVideo ? data.video : data.image,
     isVideo ? '已上传视频' : '已上传图片',
@@ -151,12 +362,106 @@ export function MediaEditor({
       <input
         ref={fileRef}
         type="file"
-        accept="image/*,video/*"
-        onChange={handleFileChange}
+        multiple
+        accept="image/*,.heic,.heif,.tif,.tiff,.bmp,.dng,video/*"
+        onChange={handlePrimaryUpload}
+        className="hidden"
+      />
+      <input
+        ref={addMoreRef}
+        type="file"
+        multiple
+        accept="image/*,.heic,.heif,.tif,.tiff,.bmp,.dng"
+        onChange={handleAddSlides}
         className="hidden"
       />
 
-      {hasCustomMedia ? (
+      {isCarousel && slides ? (
+        <div className="space-y-2.5 rounded-[12px] bg-black/[0.035] p-2.5 ring-1 ring-black/[0.05]">
+          <div className="flex items-center justify-between gap-2">
+            <span className="inline-flex shrink-0 items-center rounded-[5px] bg-black/[0.08] px-1.5 py-0.5 text-[10px] font-semibold text-[#262626]">
+              轮播 · {slides.length} 张
+            </span>
+            <div className="flex shrink-0 items-center gap-2.5">
+              <button
+                type="button"
+                disabled={uploading}
+                onClick={() => addMoreRef.current?.click()}
+                className="inline-flex cursor-pointer items-center gap-0.5 text-[11px] font-medium text-[#111111] transition-opacity hover:opacity-70 disabled:opacity-40"
+              >
+                <Plus className="h-3 w-3" strokeWidth={2.2} />
+                <span>加图</span>
+              </button>
+              <button
+                type="button"
+                aria-label="清空全部图片"
+                onClick={() => {
+                  update({
+                    image: DEFAULT_MEDIA_IMAGE,
+                    video: undefined,
+                    sound: undefined,
+                    fit: undefined,
+                    position: undefined,
+                    slides: undefined,
+                    interval: undefined,
+                    caption: undefined,
+                  });
+                  setSelectedSlideIdx(0);
+                }}
+                className="cursor-pointer text-[11px] font-medium text-[#737373] transition-colors hover:text-[#111111]"
+              >
+                清空
+              </button>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-[repeat(auto-fill,minmax(44px,1fr))] gap-2 pt-1.5 pb-0.5">
+            {slides.map((slide, idx) => {
+              const active = idx === safeSlideIdx;
+              return (
+                <div key={`${idx}-${slide.image}`} className="relative">
+                  <button
+                    type="button"
+                    onClick={() => setSelectedSlideIdx(idx)}
+                    className={`relative block aspect-square w-full cursor-pointer overflow-hidden rounded-[9px] bg-black/10 transition-all ${
+                      active
+                        ? 'ring-2 ring-[#111111] ring-offset-1 ring-offset-white'
+                        : 'ring-1 ring-black/[0.08] opacity-80 hover:opacity-100'
+                    }`}
+                  >
+                    <img
+                      src={slide.image}
+                      alt=""
+                      className="h-full w-full object-cover"
+                    />
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={`移除第 ${idx + 1} 张`}
+                    onClick={() => handleRemoveSlide(idx)}
+                    className="absolute -top-1 -right-1 flex h-4 w-4 cursor-pointer items-center justify-center rounded-full bg-[#111111] text-white shadow-sm transition-transform hover:scale-110"
+                  >
+                    <X className="h-2.5 w-2.5" strokeWidth={2.5} />
+                  </button>
+                </div>
+              );
+            })}
+            <button
+              type="button"
+              disabled={uploading}
+              aria-label="添加图片"
+              onClick={() => addMoreRef.current?.click()}
+              className="flex aspect-square w-full cursor-pointer items-center justify-center rounded-[9px] border border-dashed border-black/20 bg-white/70 text-[#525252] transition-colors hover:border-black/35 hover:bg-white hover:text-[#111111] disabled:opacity-50"
+            >
+              {uploading ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <Plus className="h-4 w-4" strokeWidth={2} />
+              )}
+            </button>
+          </div>
+        </div>
+      ) : hasCustomMedia ? (
         <div className="space-y-2 rounded-[12px] bg-black/[0.035] p-2.5 ring-1 ring-black/[0.05]">
           <div className="flex items-center gap-2.5">
             <div className="relative h-10 w-10 shrink-0 overflow-hidden rounded-[9px] bg-black/10 ring-1 ring-black/[0.06]">
@@ -198,7 +503,7 @@ export function MediaEditor({
               type="button"
               disabled={uploading}
               onClick={() => fileRef.current?.click()}
-              className="flex h-7 min-w-0 flex-1 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-[9px] bg-white px-2 text-[11.5px] font-medium text-[#111111] shadow-[0_1px_2px_rgba(0,0,0,0.04)] ring-1 ring-black/[0.06] transition-colors hover:bg-white/90 disabled:opacity-50"
+              className="flex h-7 min-w-0 flex-1 cursor-pointer items-center justify-center gap-1 whitespace-nowrap rounded-[9px] bg-white px-2 text-[11.5px] font-medium text-[#111111] shadow-[0_1px_2px_rgba(0,0,0,0.04)] ring-1 ring-black/[0.06] transition-colors hover:bg-white/90 disabled:opacity-50"
             >
               {uploading ? (
                 <Loader2 className="h-3 w-3 shrink-0 animate-spin" />
@@ -207,6 +512,17 @@ export function MediaEditor({
               )}
               <span>{uploading ? '上传中...' : '替换'}</span>
             </button>
+            {!isVideo && (
+              <button
+                type="button"
+                disabled={uploading}
+                onClick={() => addMoreRef.current?.click()}
+                className="flex h-7 shrink-0 cursor-pointer items-center justify-center gap-1 whitespace-nowrap rounded-[9px] bg-white px-2 text-[11.5px] font-medium text-[#111111] shadow-[0_1px_2px_rgba(0,0,0,0.04)] ring-1 ring-black/[0.06] transition-colors hover:bg-white/90 disabled:opacity-50"
+              >
+                <Plus className="h-3 w-3 shrink-0" strokeWidth={2.2} />
+                <span>加图</span>
+              </button>
+            )}
             <button
               type="button"
               aria-label="清除媒体"
@@ -217,6 +533,8 @@ export function MediaEditor({
                   sound: undefined,
                   fit: undefined,
                   position: undefined,
+                  slides: undefined,
+                  interval: undefined,
                 })
               }
               className="flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-[9px] bg-white text-[#666666] ring-1 ring-black/[0.06] transition-colors hover:text-[#111111]"
@@ -266,16 +584,50 @@ export function MediaEditor({
       )}
 
       {hasCustomMedia && (data.fit ?? 'cover') === 'cover' && (
-        <EditorField label="裁切焦点">
+        <EditorField
+          label={isCarousel && slides ? `第 ${safeSlideIdx + 1} 张裁切焦点` : '裁切焦点'}
+        >
           <div className="grid grid-cols-5 gap-0.5 rounded-[11px] bg-black/[0.045] p-1">
             {POSITION_OPTIONS.map((opt) => {
-              const active = (data.position ?? 'center') === opt.value;
+              const currentPos =
+                isCarousel && slides
+                  ? (slides[safeSlideIdx]?.position ?? data.position ?? 'center')
+                  : (data.position ?? 'center');
+              const active = currentPos === opt.value;
               return (
                 <button
                   key={opt.value}
                   type="button"
-                  onClick={() => update({ position: opt.value })}
+                  onClick={() =>
+                    isCarousel && slides
+                      ? handleSlidePositionChange(safeSlideIdx, opt.value)
+                      : update({ position: opt.value })
+                  }
                   className={`cursor-pointer whitespace-nowrap rounded-[7px] px-0.5 py-1.5 text-[10.5px] font-medium transition-colors ${
+                    active
+                      ? 'bg-white text-[#111111] shadow-[0_1px_2px_rgba(0,0,0,0.08)]'
+                      : 'text-[#6B7280] hover:text-[#111111]'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
+          </div>
+        </EditorField>
+      )}
+
+      {isCarousel && (
+        <EditorField label="轮播间隔">
+          <div className="grid grid-cols-4 gap-1 rounded-[11px] bg-black/[0.045] p-1">
+            {INTERVAL_OPTIONS.map((opt) => {
+              const active = (data.interval ?? 4) === opt.value;
+              return (
+                <button
+                  key={opt.value}
+                  type="button"
+                  onClick={() => update({ interval: opt.value })}
+                  className={`cursor-pointer whitespace-nowrap rounded-[8px] px-1 py-1.5 text-[11px] font-medium transition-colors ${
                     active
                       ? 'bg-white text-[#111111] shadow-[0_1px_2px_rgba(0,0,0,0.08)]'
                       : 'text-[#6B7280] hover:text-[#111111]'
@@ -312,15 +664,54 @@ export function MediaEditor({
         </div>
       )}
 
-      <EditorField label="底部文字">
-        <EditorInput
-          value={data.caption ?? ''}
-          placeholder="媒体说明文字"
-          onChange={(e) => update({ caption: e.target.value || undefined })}
-        />
-      </EditorField>
+      {error && (
+        <p className="rounded-[10px] bg-red-50 px-3 py-2 text-[11.5px] text-red-600">
+          {error}
+        </p>
+      )}
 
-      {data.caption?.trim() && (
+      {isCarousel && slides ? (
+        <EditorField label={`第 ${safeSlideIdx + 1} 张文字`}>
+          <EditorInput
+            value={slides[safeSlideIdx]?.caption ?? ''}
+            placeholder="这张照片的说明文字"
+            onChange={(e) => handleSlideCaptionChange(safeSlideIdx, e.target.value)}
+          />
+        </EditorField>
+      ) : (
+        <EditorField label="底部文字">
+          <EditorInput
+            value={data.caption ?? ''}
+            placeholder="媒体说明文字"
+            onChange={(e) => update({ caption: e.target.value || undefined })}
+          />
+        </EditorField>
+      )}
+
+      {hasAnyCaption && (
+        <div className="flex items-center justify-between rounded-[11px] bg-black/[0.035] px-3 py-2 ring-1 ring-black/[0.04]">
+          <span className="text-[12px] font-medium text-[#262626]">
+            显示文字
+          </span>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={data.showCaption ?? true}
+            onClick={() => update({ showCaption: !(data.showCaption ?? true) })}
+            className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full transition-colors ${
+              (data.showCaption ?? true) ? 'bg-[#111111]' : 'bg-black/[0.16]'
+            }`}
+          >
+            <span
+              className={`inline-block h-3.5 w-3.5 rounded-full bg-white shadow-sm transition-transform ${
+                (data.showCaption ?? true) ? 'translate-x-[18px]' : 'translate-x-[3px]'
+              }`}
+            />
+          </button>
+        </div>
+      )}
+
+      {hasAnyCaption && (data.showCaption ?? true) && (
         <EditorField label="文字位置">
           <div className="grid grid-cols-3 gap-1 rounded-[11px] bg-black/[0.045] p-1">
             {CAPTION_ALIGN_OPTIONS.map((opt) => {
@@ -344,14 +735,25 @@ export function MediaEditor({
         </EditorField>
       )}
 
-      <EditorField label="跳转链接">
-        <EditorInput
-          type="url"
-          value={data.url ?? ''}
-          placeholder="https://..."
-          onChange={(e) => update({ url: e.target.value || undefined })}
-        />
-      </EditorField>
+      {isCarousel && slides ? (
+        <EditorField label={`第 ${safeSlideIdx + 1} 张链接`}>
+          <EditorInput
+            type="url"
+            value={slides[safeSlideIdx]?.url ?? ''}
+            placeholder="https://..."
+            onChange={(e) => handleSlideUrlChange(safeSlideIdx, e.target.value)}
+          />
+        </EditorField>
+      ) : (
+        <EditorField label="跳转链接">
+          <EditorInput
+            type="url"
+            value={data.url ?? ''}
+            placeholder="https://..."
+            onChange={(e) => update({ url: e.target.value || undefined })}
+          />
+        </EditorField>
+      )}
     </div>
   );
 }

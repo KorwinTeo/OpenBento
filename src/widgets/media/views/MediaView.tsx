@@ -1,13 +1,21 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'framer-motion';
-import { X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, X } from 'lucide-react';
 import {
   MediaSlot,
   WidgetFrame,
   type WidgetViewProps,
 } from '../../../sdk';
 import type { MediaCaptionAlign, MediaWidgetData } from '../types';
+
+const OBJECT_POSITION_CLASS = {
+  center: 'object-center',
+  top: 'object-top',
+  bottom: 'object-bottom',
+  left: 'object-left',
+  right: 'object-right',
+} as const;
 
 const CAPTION_JUSTIFY_CLASS: Record<MediaCaptionAlign, string> = {
   left: 'justify-start',
@@ -25,19 +33,49 @@ function CaptionPill({ text }: { text: string }) {
 
 export function MediaView({ data, tone = 'white' }: WidgetViewProps<MediaWidgetData>) {
   const [lightboxOpen, setLightboxOpen] = useState(false);
+  const [activeIndex, setActiveIndex] = useState(0);
+  const [hovering, setHovering] = useState(false);
   const cardVideoRef = useRef<HTMLVideoElement | null>(null);
   const startTimeRef = useRef(0);
+
+  const slides =
+    data.slides && data.slides.length > 0 ? data.slides : null;
+  const isCarousel = Boolean(!data.video && slides && slides.length > 1);
+  const slideCount = slides?.length ?? 0;
+  const safeIndex = slideCount > 0 ? activeIndex % slideCount : 0;
+  const currentSlide = isCarousel && slides ? slides[safeIndex] : null;
+  const displayImage = currentSlide ? currentSlide.image : data.image;
+  const displayCaption = currentSlide ? currentSlide.caption : data.caption;
+  const displayUrl = currentSlide ? (currentSlide.url || data.url) : data.url;
+  const showCardCaption = Boolean(displayCaption && (data.showCaption ?? true));
+
+  useEffect(() => {
+    if (!isCarousel || slideCount <= 1) return;
+    const intervalSec = data.interval ?? 4;
+    if (intervalSec <= 0 || hovering || lightboxOpen) return;
+
+    const timer = window.setInterval(() => {
+      setActiveIndex((prev) => (prev + 1) % slideCount);
+    }, intervalSec * 1000);
+    return () => window.clearInterval(timer);
+  }, [isCarousel, slideCount, data.interval, hovering, lightboxOpen]);
 
   useEffect(() => {
     if (!lightboxOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setLightboxOpen(false);
+      if (e.key === 'Escape') {
+        setLightboxOpen(false);
+      } else if (isCarousel && e.key === 'ArrowLeft') {
+        setActiveIndex((prev) => (prev - 1 + slideCount) % slideCount);
+      } else if (isCarousel && e.key === 'ArrowRight') {
+        setActiveIndex((prev) => (prev + 1) % slideCount);
+      }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [lightboxOpen]);
+  }, [lightboxOpen, isCarousel, slideCount]);
 
-  const canOpenLightbox = Boolean(!data.url && (data.video || data.image));
+  const canOpenLightbox = Boolean(!displayUrl && (data.video || displayImage));
   const isContain = data.fit === 'contain';
   const justifyClass = CAPTION_JUSTIFY_CLASS[data.captionAlign ?? 'left'];
 
@@ -51,56 +89,108 @@ export function MediaView({ data, tone = 'white' }: WidgetViewProps<MediaWidgetD
     setLightboxOpen(true);
   };
 
+  const stepSlide = (delta: number) => {
+    if (!isCarousel) return;
+    setActiveIndex((prev) => (prev + delta + slideCount) % slideCount);
+  };
+
+  const renderCarouselMedia = (className: string) => (
+    <div
+      className={`relative overflow-hidden ${
+        isContain ? 'bg-[#F5F5F4]' : 'bg-black/[0.04]'
+      } ${className}`}
+    >
+      {slides!.map((slide, idx) => {
+        const active = idx === safeIndex;
+        return (
+          <div
+            key={`${idx}-${slide.image}`}
+            aria-hidden={!active}
+            className={`absolute inset-0 transition-opacity duration-500 ease-in-out will-change-[opacity] ${
+              isContain ? 'flex items-center justify-center p-3.5' : ''
+            } ${active ? 'z-[1] opacity-100' : 'pointer-events-none z-0 opacity-0'}`}
+          >
+            <img
+              src={slide.image}
+              alt={slide.caption ?? ''}
+              decoding="async"
+              draggable={false}
+              className={
+                isContain
+                  ? 'max-h-full max-w-full rounded-[10px] object-contain shadow-[0_4px_16px_rgba(0,0,0,0.08)] ring-1 ring-black/[0.06]'
+                  : `h-full w-full object-cover ${OBJECT_POSITION_CLASS[slide.position ?? data.position ?? 'center']}`
+              }
+            />
+          </div>
+        );
+      })}
+    </div>
+  );
+
   return (
     <>
-      <WidgetFrame
-        tone={tone}
-        href={data.url}
-        onClick={canOpenLightbox ? handleOpenLightbox : undefined}
-        padding="none"
+      <div
+        className="h-full w-full"
+        onMouseEnter={() => setHovering(true)}
+        onMouseLeave={() => setHovering(false)}
       >
-        {isContain ? (
-          <div className="flex h-full w-full flex-col bg-[#F5F5F4]">
-            <MediaSlot
-              src={data.image}
-              video={data.video}
-              autoPlayVideo
-              muted={!data.sound}
-              fit="contain"
-              objectPosition={data.position}
-              paused={lightboxOpen}
-              videoRef={cardVideoRef}
-              alt={data.caption ?? ''}
-              className="min-h-0 w-full flex-1"
-            />
-            {data.caption && (
-              <div className={`-mt-0.5 flex shrink-0 px-3.5 pb-3.5 ${justifyClass}`}>
-                <CaptionPill text={data.caption} />
-              </div>
-            )}
-          </div>
-        ) : (
-          <>
-            <MediaSlot
-              src={data.image}
-              video={data.video}
-              autoPlayVideo
-              muted={!data.sound}
-              fit="cover"
-              objectPosition={data.position}
-              paused={lightboxOpen}
-              videoRef={cardVideoRef}
-              alt={data.caption ?? ''}
-              className="h-full w-full"
-            />
-            {data.caption && (
-              <div className={`pointer-events-none absolute inset-x-0 bottom-0 flex p-3.5 ${justifyClass}`}>
-                <CaptionPill text={data.caption} />
-              </div>
-            )}
-          </>
-        )}
-      </WidgetFrame>
+        <WidgetFrame
+          tone={tone}
+          href={displayUrl}
+          onClick={canOpenLightbox ? handleOpenLightbox : undefined}
+          padding="none"
+        >
+          {isContain ? (
+            <div className="flex h-full w-full flex-col bg-[#F5F5F4]">
+              {isCarousel ? (
+                renderCarouselMedia('min-h-0 w-full flex-1')
+              ) : (
+                <MediaSlot
+                  src={displayImage}
+                  video={data.video}
+                  autoPlayVideo
+                  muted={!data.sound}
+                  fit="contain"
+                  objectPosition={data.position}
+                  paused={lightboxOpen}
+                  videoRef={cardVideoRef}
+                  alt={displayCaption ?? ''}
+                  className="min-h-0 w-full flex-1"
+                />
+              )}
+              {showCardCaption && (
+                <div className={`-mt-0.5 flex shrink-0 px-3.5 pb-3.5 ${justifyClass}`}>
+                  <CaptionPill text={displayCaption!} />
+                </div>
+              )}
+            </div>
+          ) : (
+            <>
+              {isCarousel ? (
+                renderCarouselMedia('h-full w-full')
+              ) : (
+                <MediaSlot
+                  src={displayImage}
+                  video={data.video}
+                  autoPlayVideo
+                  muted={!data.sound}
+                  fit="cover"
+                  objectPosition={data.position}
+                  paused={lightboxOpen}
+                  videoRef={cardVideoRef}
+                  alt={displayCaption ?? ''}
+                  className="h-full w-full"
+                />
+              )}
+              {showCardCaption && (
+                <div className={`pointer-events-none absolute inset-x-0 bottom-0 z-10 flex p-3.5 ${justifyClass}`}>
+                  <CaptionPill text={displayCaption!} />
+                </div>
+              )}
+            </>
+          )}
+        </WidgetFrame>
+      </div>
 
       {typeof document !== 'undefined' &&
         createPortal(
@@ -109,7 +199,7 @@ export function MediaView({ data, tone = 'white' }: WidgetViewProps<MediaWidgetD
               <motion.div
                 role="dialog"
                 aria-modal="true"
-                aria-label={data.caption || 'Media preview'}
+                aria-label={displayCaption || 'Media preview'}
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
                 exit={{ opacity: 0 }}
@@ -125,6 +215,33 @@ export function MediaView({ data, tone = 'white' }: WidgetViewProps<MediaWidgetD
                 >
                   <X className="h-5 w-5" strokeWidth={2} />
                 </button>
+
+                {isCarousel && (
+                  <>
+                    <button
+                      type="button"
+                      aria-label="上一张"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        stepSlide(-1);
+                      }}
+                      className="fixed top-1/2 left-5 flex h-11 w-11 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full bg-white/15 text-white transition-colors hover:bg-white/25"
+                    >
+                      <ChevronLeft className="h-6 w-6" strokeWidth={2} />
+                    </button>
+                    <button
+                      type="button"
+                      aria-label="下一张"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        stepSlide(1);
+                      }}
+                      className="fixed top-1/2 right-5 flex h-11 w-11 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full bg-white/15 text-white transition-colors hover:bg-white/25"
+                    >
+                      <ChevronRight className="h-6 w-6" strokeWidth={2} />
+                    </button>
+                  </>
+                )}
 
                 <motion.div
                   initial={{ scale: 0.96, opacity: 0 }}
@@ -149,17 +266,22 @@ export function MediaView({ data, tone = 'white' }: WidgetViewProps<MediaWidgetD
                       }}
                       className="max-h-[84vh] max-w-[92vw] rounded-[18px] bg-black shadow-2xl"
                     />
-                  ) : data.image ? (
+                  ) : displayImage ? (
                     <img
-                      src={data.image}
-                      alt={data.caption ?? ''}
+                      src={displayImage}
+                      alt={displayCaption ?? ''}
                       className="max-h-[84vh] max-w-[92vw] rounded-[18px] object-contain shadow-2xl"
                     />
                   ) : null}
 
-                  {data.caption && (
-                    <div className="max-w-[80vw] truncate rounded-full bg-white/12 px-4 py-1.5 text-[13px] font-medium text-white/95">
-                      {data.caption}
+                  {(displayCaption || isCarousel) && (
+                    <div className="flex max-w-[80vw] items-center gap-2 rounded-full bg-white/12 px-4 py-1.5 text-[13px] font-medium text-white/95">
+                      {isCarousel && (
+                        <span className="shrink-0 tabular-nums text-white/70">
+                          {safeIndex + 1} / {slideCount}
+                        </span>
+                      )}
+                      {displayCaption && <span className="truncate">{displayCaption}</span>}
                     </div>
                   )}
                 </motion.div>
