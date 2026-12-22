@@ -1,7 +1,18 @@
 import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import { Loader2, Play, Upload, X } from 'lucide-react';
 import { EditorField, EditorInput, type WidgetEditorProps } from '../../sdk';
-import type { MediaFit, MediaPosition, MediaWidgetData } from './types';
+import type {
+  MediaCaptionAlign,
+  MediaFit,
+  MediaPosition,
+  MediaWidgetData,
+} from './types';
+
+const CAPTION_ALIGN_OPTIONS: Array<{ value: MediaCaptionAlign; label: string }> = [
+  { value: 'left', label: '居左' },
+  { value: 'center', label: '居中' },
+  { value: 'right', label: '居右' },
+];
 
 const FIT_OPTIONS: Array<{ value: MediaFit; label: string }> = [
   { value: 'cover', label: '铺满' },
@@ -301,13 +312,37 @@ export function MediaEditor({
         </div>
       )}
 
-      <EditorField label="左下角文字">
+      <EditorField label="底部文字">
         <EditorInput
           value={data.caption ?? ''}
           placeholder="媒体说明文字"
           onChange={(e) => update({ caption: e.target.value || undefined })}
         />
       </EditorField>
+
+      {data.caption?.trim() && (
+        <EditorField label="文字位置">
+          <div className="grid grid-cols-3 gap-1 rounded-[11px] bg-black/[0.045] p-1">
+            {CAPTION_ALIGN_OPTIONS.map((opt) => {
+              const active = (data.captionAlign ?? 'left') === opt.value;
+              return (
+                <button
+                  key={opt.value}
+                  type="button"
+                  onClick={() => update({ captionAlign: opt.value })}
+                  className={`cursor-pointer whitespace-nowrap rounded-[8px] px-2 py-1.5 text-[11px] font-medium transition-colors ${
+                    active
+                      ? 'bg-white text-[#111111] shadow-[0_1px_2px_rgba(0,0,0,0.08)]'
+                      : 'text-[#6B7280] hover:text-[#111111]'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
+          </div>
+        </EditorField>
+      )}
 
       <EditorField label="跳转链接">
         <EditorInput

@@ -7,7 +7,21 @@ import {
   WidgetFrame,
   type WidgetViewProps,
 } from '../../../sdk';
-import type { MediaWidgetData } from '../types';
+import type { MediaCaptionAlign, MediaWidgetData } from '../types';
+
+const CAPTION_JUSTIFY_CLASS: Record<MediaCaptionAlign, string> = {
+  left: 'justify-start',
+  center: 'justify-center',
+  right: 'justify-end',
+};
+
+function CaptionPill({ text }: { text: string }) {
+  return (
+    <span className="inline-flex h-7 max-w-full items-center rounded-full bg-white/92 px-3.5 text-[12px] font-medium text-[#111111] shadow-[0_2px_8px_rgba(0,0,0,0.06)] ring-1 ring-black/[0.06] backdrop-blur-xl">
+      <span className="truncate">{text}</span>
+    </span>
+  );
+}
 
 export function MediaView({ data, tone = 'white' }: WidgetViewProps<MediaWidgetData>) {
   const [lightboxOpen, setLightboxOpen] = useState(false);
@@ -24,6 +38,8 @@ export function MediaView({ data, tone = 'white' }: WidgetViewProps<MediaWidgetD
   }, [lightboxOpen]);
 
   const canOpenLightbox = Boolean(!data.url && (data.video || data.image));
+  const isContain = data.fit === 'contain';
+  const justifyClass = CAPTION_JUSTIFY_CLASS[data.captionAlign ?? 'left'];
 
   const handleOpenLightbox = () => {
     if (cardVideoRef.current) {
@@ -43,24 +59,46 @@ export function MediaView({ data, tone = 'white' }: WidgetViewProps<MediaWidgetD
         onClick={canOpenLightbox ? handleOpenLightbox : undefined}
         padding="none"
       >
-        <MediaSlot
-          src={data.image}
-          video={data.video}
-          autoPlayVideo
-          muted={!data.sound}
-          fit={data.fit}
-          objectPosition={data.position}
-          paused={lightboxOpen}
-          videoRef={cardVideoRef}
-          alt={data.caption ?? ''}
-          className="h-full w-full"
-        />
-        {data.caption && (
-          <div className="pointer-events-none absolute inset-x-0 bottom-0 p-3.5">
-            <span className="inline-flex max-w-full truncate rounded-[10px] bg-white/88 px-2.5 py-1 text-[12px] font-medium text-[#111111] shadow-[0_2px_8px_rgba(0,0,0,0.06)] ring-1 ring-black/6 backdrop-blur-xl">
-              {data.caption}
-            </span>
+        {isContain ? (
+          <div className="flex h-full w-full flex-col bg-[#F5F5F4]">
+            <MediaSlot
+              src={data.image}
+              video={data.video}
+              autoPlayVideo
+              muted={!data.sound}
+              fit="contain"
+              objectPosition={data.position}
+              paused={lightboxOpen}
+              videoRef={cardVideoRef}
+              alt={data.caption ?? ''}
+              className="min-h-0 w-full flex-1"
+            />
+            {data.caption && (
+              <div className={`-mt-0.5 flex shrink-0 px-3.5 pb-3.5 ${justifyClass}`}>
+                <CaptionPill text={data.caption} />
+              </div>
+            )}
           </div>
+        ) : (
+          <>
+            <MediaSlot
+              src={data.image}
+              video={data.video}
+              autoPlayVideo
+              muted={!data.sound}
+              fit="cover"
+              objectPosition={data.position}
+              paused={lightboxOpen}
+              videoRef={cardVideoRef}
+              alt={data.caption ?? ''}
+              className="h-full w-full"
+            />
+            {data.caption && (
+              <div className={`pointer-events-none absolute inset-x-0 bottom-0 flex p-3.5 ${justifyClass}`}>
+                <CaptionPill text={data.caption} />
+              </div>
+            )}
+          </>
         )}
       </WidgetFrame>
 
