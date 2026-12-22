@@ -1,0 +1,539 @@
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
+import { Check } from 'lucide-react';
+import type {
+  CardSize,
+  GridPosition,
+  PageConfig,
+  ProfileData,
+  WidgetInstance,
+} from '../sdk';
+import { getWidget } from '../registry/widgetRegistry';
+import { useI18n } from '../i18n';
+import { ProfileColumn } from './ProfileColumn';
+import { BentoGrid } from './BentoGrid';
+import { PreviewDock, type PreviewMode } from './PreviewDock';
+import {
+  compactSectionVertically,
+  normalizeSectionPositions,
+  placeItemWithCollision,
+} from './editor/gridLayout';
+import { createWidgetFromUrl } from './editor/resolveSocialLink';
+
+const WidgetMarketplaceModal = lazy(() =>
+  import('./editor/WidgetMarketplaceModal').then((m) => ({
+    default: m.WidgetMarketplaceModal,
+  })),
+);
+
+interface CanvasLayoutProps {
+  config: PageConfig;
+}
+
+export function CanvasLayout({ config }: CanvasLayoutProps) {
+  const { t } = useI18n();
+  const canSaveToDisk = import.meta.env.DEV;
+  const showPreviewDock = useMemo(() => {
+    if (import.meta.env.DEV) return true;
+    if (typeof window === 'undefined') return false;
+    return new URLSearchParams(window.location.search).get('preview') === '1';
+  }, []);
+
+  const [pageData, setPageData] = useState<PageConfig>(config);
+  const [savedSnapshot, setSavedSnapshot] = useState<string>(() =>
+    JSON.stringify(config),
+  );
+  const [previewMode, setPreviewMode] = useState<PreviewMode>('desktop');
+  const [editMode, setEditMode] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
+  const [isAddingLink, setIsAddingLink] = useState(false);
+  const [marketplaceOpen, setMarketplaceOpen] = useState(false);
+  const [focusItemId, setFocusItemId] = useState<string | null>(null);
+  const handleFocusHandled = useCallback(() => setFocusItemId(null), []);
+  const [toast, setToast] = useState<string | null>(null);
+  const timerRef = useRef<number | null>(null);
+
+  const isDirty = useMemo(
+    () => JSON.stringify(pageData) !== savedSnapshot,
+    [pageData, savedSnapshot],
+  );
+
+  const notify = useCallback((message: string) => {
+    setToast(message);
+    if (timerRef.current !== null) {
+      window.clearTimeout(timerRef.current);
+    }
+    timerRef.current = window.setTimeout(() => setToast(null), 2200);
+  }, []);
+
+  useEffect(() => {
+    const name = pageData.profile.name?.trim() || 'OpenBento';
+    const bioLines = pageData.profile.bio.map((line) => line.trim()).filter(Boolean);
+    const title = bioLines.length > 0 ? `${name} — ${bioLines.slice(0, 2).join(' · ')}` : name;
+    document.title = title.length > 60 ? `${title.slice(0, 59).trimEnd()}…` : title;
+  }, [pageData.profile.name, pageData.profile.bio]);
+
+  useEffect(() => {
+    return () => {
+      if (timerRef.current !== null) {
+        window.clearTimeout(timerRef.current);
+      }
+    };
+  }, []);
+
+  const handleCopyLink = useCallback(async () => {
+    try {
+      await navigator.clipboard.writeText(window.location.href);
+      notify('Link copied');
+    } catch {
+      notify(window.location.href);
+    }
+  }, [notify]);
+
+  const enterEditMode = useCallback(() => {
+    setPreviewMode('desktop');
+    setEditMode(true);
+    setPageData((curr) => ({
+      ...curr,
+      sections: curr.sections.map((section) => ({
+        ...section,
+        items: normalizeSectionPositions(section.items),
+      })),
+    }));
+  }, []);
+
+  const handleToggleEdit = useCallback(() => {
+    setEditMode((prev) => {
+      const next = !prev;
+      if (next) {
+        setPreviewMode('desktop');
+        setPageData((curr) => ({
+          ...curr,
+          sections: curr.sections.map((section) => ({
+            ...section,
+            items: normalizeSectionPositions(section.items),
+          })),
+        }));
+      }
+      return next;
+    });
+  }, []);
+
+  const handleChangeMode = useCallback((mode: PreviewMode) => {
+    setPreviewMode(mode);
+    if (mode === 'mobile') {
+      setEditMode(false);
+    }
+  }, []);
+
+  const appendWidget = useCallback(
+    (newItem: WidgetInstance, label: string) => {
+      enterEditMode();
+      setPageData((curr) => {
+        const firstSectionId = curr.sections[0]?.id;
+        if (!firstSectionId) {
+          return {
+            ...curr,
+            sections: [
+              {
+                id: `section-${Date.now().toString(36)}`,
+                items: normalizeSectionPositions([newItem]),
+              },
+            ],
+          };
+        }
+
+        return {
+          ...curr,
+          sections: curr.sections.map((sec) =>
+            sec.id === firstSectionId
+              ? {
+                  ...sec,
+                  items: compactSectionVertically(
+                    normalizeSectionPositions([...sec.items, newItem]),
+                  ),
+                }
+              : sec,
+          ),
+        };
+      });
+      setFocusItemId(newItem.id);
+      notify(`已添加 ${label}`);
+    },
+    [enterEditMode, notify],
+  );
+
+  const handleAddFromUrl = useCallback(
+    async (rawUrl: string): Promise<boolean> => {
+      setIsAddingLink(true);
+      try {
+        const item = await createWidgetFromUrl(rawUrl);
+        if (!item) {
+          notify('请输入有效的链接');
+          return false;
+        }
+        const def = getWidget(item.widget);
+        appendWidget(item, def?.manifest.name ?? item.widget);
+        return true;
+      } catch {
+        notify('链接解析失败');
+        return false;
+      } finally {
+        setIsAddingLink(false);
+      }
+    },
+    [appendWidget, notify],
+  );
+
+  const handleQuickAdd = useCallback(
+    (widgetId: 'media' | 'note' | 'map' | 'title') => {
+      const def = getWidget(widgetId);
+      if (!def) return;
+      const newItem: WidgetInstance = {
+        id: `${widgetId}-${Date.now().toString(36)}`,
+        widget: widgetId,
+        size:
+          widgetId === 'title'
+            ? '4x1'
+            : widgetId === 'map'
+              ? '2x2'
+              : '1x1',
+        data:
+          widgetId === 'title'
+            ? { text: t.newSection }
+            : { ...(def.defaultData as Record<string, unknown>) },
+      };
+      appendWidget(newItem, def.manifest.name);
+    },
+    [appendWidget, t.newSection],
+  );
+
+  const handleAddWidgetFromMarketplace = useCallback(
+    (widgetId: string) => {
+      const def = getWidget(widgetId);
+      if (!def) return;
+      const newItem: WidgetInstance = {
+        id: `${widgetId}-${Date.now().toString(36)}`,
+        widget: widgetId,
+        size:
+          widgetId === 'title'
+            ? '4x1'
+            : widgetId === 'map'
+              ? '2x2'
+              : widgetId === 'music'
+                ? '2x1'
+                : def.manifest.defaultSize,
+        data:
+          widgetId === 'title'
+            ? { text: t.newSection }
+            : widgetId === 'music'
+              ? {
+                  platform: 'local',
+                  kind: 'track',
+                  url: '',
+                  title: '音乐',
+                  artist: '在背面上传音频或粘贴链接',
+                }
+              : { ...(def.defaultData as Record<string, unknown>) },
+      };
+      setMarketplaceOpen(false);
+      appendWidget(newItem, def.manifest.name);
+    },
+    [appendWidget, t.newSection],
+  );
+
+  const handleMoveItem = useCallback(
+    (sectionId: string, itemId: string, position: GridPosition) => {
+      setPageData((curr) => ({
+        ...curr,
+        sections: curr.sections.map((section) =>
+          section.id === sectionId
+            ? {
+                ...section,
+                items: placeItemWithCollision(section.items, itemId, position),
+              }
+            : section,
+        ),
+      }));
+    },
+    [],
+  );
+
+  const handleResizeItem = useCallback(
+    (sectionId: string, itemId: string, nextSize: CardSize) => {
+      setPageData((curr) => ({
+        ...curr,
+        sections: curr.sections.map((section) => {
+          if (section.id !== sectionId) return section;
+          const target = section.items.find((i) => i.id === itemId);
+          if (!target) return section;
+          const pos = target.position ?? { x: 1, y: 1 };
+          return {
+            ...section,
+            items: placeItemWithCollision(section.items, itemId, pos, nextSize),
+          };
+        }),
+      }));
+    },
+    [],
+  );
+
+  const handleDeleteItem = useCallback((sectionId: string, itemId: string) => {
+    setPageData((curr) => ({
+      ...curr,
+      sections: curr.sections.map((section) =>
+        section.id === sectionId
+          ? {
+              ...section,
+              items: compactSectionVertically(
+                section.items.filter((i) => i.id !== itemId),
+              ),
+            }
+          : section,
+      ),
+    }));
+  }, []);
+
+  const handleUpdateWidget = useCallback(
+    (
+      sectionId: string,
+      itemId: string,
+      patch: {
+        size?: CardSize;
+        data?: Record<string, unknown>;
+      },
+    ) => {
+      setPageData((curr) => ({
+        ...curr,
+        sections: curr.sections.map((sec) => {
+          if (sec.id !== sectionId) return sec;
+          let items = sec.items.map((item) => {
+            if (item.id !== itemId) return item;
+            return {
+              ...item,
+              ...(patch.data !== undefined ? { data: patch.data } : {}),
+            };
+          });
+          if (patch.size !== undefined) {
+            const target = items.find((i) => i.id === itemId);
+            if (target) {
+              items = placeItemWithCollision(
+                items,
+                itemId,
+                target.position ?? { x: 1, y: 1 },
+                patch.size,
+              );
+            }
+          }
+          return { ...sec, items };
+        }),
+      }));
+    },
+    [],
+  );
+
+  const handleUpdateProfile = useCallback((patch: Partial<ProfileData>) => {
+    setPageData((curr) => ({
+      ...curr,
+      profile: { ...curr.profile, ...patch },
+    }));
+  }, []);
+
+  const handleUpdateSectionTitle = useCallback(
+    (sectionId: string, title: string) => {
+      setPageData((curr) => ({
+        ...curr,
+        sections: curr.sections.map((sec) =>
+          sec.id === sectionId ? { ...sec, title } : sec,
+        ),
+      }));
+    },
+    [],
+  );
+
+  const handleRemoveSectionTitle = useCallback((sectionId: string) => {
+    setPageData((curr) => ({
+      ...curr,
+      sections: curr.sections
+        .map((sec) =>
+          sec.id === sectionId ? { ...sec, title: undefined } : sec,
+        )
+        .filter((sec) => sec.title !== undefined || sec.items.length > 0),
+    }));
+  }, []);
+
+  const handleReset = useCallback(() => {
+    try {
+      const restored = JSON.parse(savedSnapshot) as PageConfig;
+      setPageData(restored);
+      notify('Changes discarded');
+    } catch {
+      setPageData(config);
+    }
+  }, [savedSnapshot, config, notify]);
+
+  const handleSave = useCallback(async () => {
+    if (!canSaveToDisk) {
+      const blob = new Blob([`${JSON.stringify(pageData, null, 2)}\n`], {
+        type: 'application/json',
+      });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'page.data.json';
+      a.click();
+      URL.revokeObjectURL(url);
+      notify('Exported page.data.json');
+      return;
+    }
+
+    setIsSaving(true);
+    try {
+      const res = await fetch('/__bento/save', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(pageData),
+      });
+      if (!res.ok) {
+        throw new Error(`HTTP ${res.status}`);
+      }
+      setSavedSnapshot(JSON.stringify(pageData));
+    } catch {
+      notify('自动保存失败');
+    } finally {
+      setIsSaving(false);
+    }
+  }, [canSaveToDisk, pageData, notify]);
+
+  // Debounced auto-save in local dev mode (matches Bento.me's seamless Saving... flow)
+  useEffect(() => {
+    if (!canSaveToDisk || !isDirty) return;
+
+    let cancelled = false;
+    const controller = new AbortController();
+    const timer = window.setTimeout(async () => {
+      const snapshot = JSON.stringify(pageData);
+      setIsSaving(true);
+      try {
+        const res = await fetch('/__bento/save', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: snapshot,
+          signal: controller.signal,
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        if (!cancelled) {
+          setSavedSnapshot(snapshot);
+        }
+      } catch (err) {
+        if (err instanceof DOMException && err.name === 'AbortError') return;
+        if (!cancelled) notify('自动保存失败');
+      } finally {
+        if (!cancelled) setIsSaving(false);
+      }
+    }, 600);
+
+    return () => {
+      cancelled = true;
+      controller.abort();
+      window.clearTimeout(timer);
+    };
+  }, [canSaveToDisk, isDirty, pageData, notify]);
+
+  const forceMobile = showPreviewDock && previewMode === 'mobile';
+  const activeEditMode = showPreviewDock && editMode && !forceMobile;
+
+  return (
+    <div className="min-h-screen bg-white">
+      {forceMobile ? (
+        <div className="flex justify-center px-4 pt-10 pb-28">
+          <div className="w-[390px] max-w-full rounded-[40px] bg-white px-5 py-9 shadow-[0_24px_64px_rgba(0,0,0,0.09)] ring-1 ring-black/8">
+            <div className="flex flex-col gap-10">
+              <ProfileColumn profile={pageData.profile} forceMobile />
+              <BentoGrid
+                sections={pageData.sections}
+                forceMobile
+                onNotify={notify}
+              />
+            </div>
+          </div>
+        </div>
+      ) : (
+        <div
+          className={`mx-auto max-w-[1380px] px-6 pt-12 sm:px-10 lg:px-14 lg:pt-16 ${
+            showPreviewDock ? 'pb-32' : 'pb-20'
+          }`}
+        >
+          <div className="flex flex-col gap-12 lg:flex-row lg:gap-16 xl:gap-24">
+            <ProfileColumn
+              profile={pageData.profile}
+              editMode={activeEditMode}
+              onUpdateProfile={handleUpdateProfile}
+            />
+            <BentoGrid
+              sections={pageData.sections}
+              editMode={activeEditMode}
+              focusItemId={focusItemId}
+              onFocusHandled={handleFocusHandled}
+              onNotify={notify}
+              onMoveItem={handleMoveItem}
+              onResizeItem={handleResizeItem}
+              onUpdateItemData={(sectionId, itemId, data) =>
+                handleUpdateWidget(sectionId, itemId, { data })
+              }
+              onDeleteItem={handleDeleteItem}
+              onUpdateSectionTitle={handleUpdateSectionTitle}
+              onRemoveSectionTitle={handleRemoveSectionTitle}
+            />
+          </div>
+        </div>
+      )}
+
+      {showPreviewDock && (
+        <PreviewDock
+          mode={previewMode}
+          editMode={activeEditMode}
+          isDirty={isDirty}
+          isSaving={isSaving}
+          canSaveToDisk={canSaveToDisk}
+          isAddingLink={isAddingLink}
+          onChangeMode={handleChangeMode}
+          onToggleEdit={handleToggleEdit}
+          onCopyLink={handleCopyLink}
+          onSave={handleSave}
+          onReset={handleReset}
+          onAddFromUrl={handleAddFromUrl}
+          onQuickAdd={handleQuickAdd}
+          onOpenMarketplace={() => setMarketplaceOpen(true)}
+        />
+      )}
+
+      <Suspense fallback={null}>
+        <WidgetMarketplaceModal
+          open={marketplaceOpen}
+          onClose={() => setMarketplaceOpen(false)}
+          onSelectWidget={handleAddWidgetFromMarketplace}
+        />
+      </Suspense>
+
+      <AnimatePresence>
+        {toast && (
+          <motion.div
+            initial={{ opacity: 0, y: 12, scale: 0.96 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 8, scale: 0.96 }}
+            transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+            className={`pointer-events-none fixed left-1/2 z-50 -translate-x-1/2 ${
+              showPreviewDock ? 'bottom-24' : 'bottom-6'
+            }`}
+          >
+            <div className="inline-flex items-center gap-2 rounded-full bg-[#111111] px-4 py-2 text-[12.5px] font-medium text-white shadow-[0_10px_28px_rgba(0,0,0,0.18)]">
+              <Check className="h-3.5 w-3.5 text-emerald-400" />
+              <span>{toast}</span>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+}

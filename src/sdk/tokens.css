@@ -1,0 +1,73 @@
+:root {
+  --bento-canvas: #ffffff;
+  --bento-ink: #111111;
+  --bento-ink-muted: #565656;
+  --bento-ink-subtle: #8a8a8a;
+  --bento-radius: 24px;
+  --bento-icon-radius: 10px;
+  --bento-shadow-rest: 0 2px 4px rgba(0, 0, 0, 0.025);
+  --bento-shadow-hover:
+    0 12px 24px -10px rgba(0, 0, 0, 0.08),
+    0 2px 6px -1px rgba(0, 0, 0, 0.03);
+}
+
+.widget-surface {
+  border-radius: var(--bento-radius);
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  box-shadow: var(--bento-shadow-rest);
+  transition:
+    box-shadow 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 0.22s ease,
+    transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.widget-surface:hover {
+  border-color: rgba(0, 0, 0, 0.12);
+  box-shadow: var(--bento-shadow-hover);
+}
+
+.tone-white {
+  background-color: #ffffff;
+  color: #111111;
+}
+
+.tone-sky {
+  background-color: #f5fafe;
+  color: #0f172a;
+}
+
+.tone-peach {
+  background-color: #fdf6f3;
+  color: #1c1917;
+}
+
+.tone-rose {
+  background-color: #fdf3f4;
+  color: #18181b;
+}
+
+.tone-butter {
+  background-color: #fefdf0;
+  color: #1c1917;
+}
+
+.tone-mint {
+  background-color: #f2fcf6;
+  color: #064e3b;
+}
+
+.tone-violet {
+  background-color: #f8f6ff;
+  color: #1e1b4b;
+}
+
+.tone-dark {
+  background-color: #141416;
+  color: #ffffff;
+  border-color: rgba(255, 255, 255, 0.08);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.14);
+}
+.tone-dark:hover {
+  border-color: rgba(255, 255, 255, 0.16);
+  box-shadow: 0 14px 28px -10px rgba(0, 0, 0, 0.34);
+}

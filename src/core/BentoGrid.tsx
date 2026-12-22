@@ -1,0 +1,649 @@
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type PointerEvent as ReactPointerEvent,
+} from 'react';
+import { motion } from 'framer-motion';
+import { X } from 'lucide-react';
+import {
+  SIZE_SPANS,
+  type CardSize,
+  type GridPosition,
+  type PageSection,
+  type WidgetInstance,
+} from '../sdk';
+import { getWidget } from '../registry/widgetRegistry';
+import { useI18n } from '../i18n';
+import { useGridMetrics } from './useGridMetrics';
+import { WidgetRenderer } from './WidgetRenderer';
+import { CardEditOverlay } from './editor/CardEditOverlay';
+import { FlippableCard } from './editor/FlippableCard';
+import {
+  getSectionRowCount,
+  placeItemWithCollision,
+} from './editor/gridLayout';
+
+const TITLE_ROW_HEIGHT = 56;
+const MOBILE_TITLE_ROW_HEIGHT = 44;
+
+const SPRING_LAYOUT = {
+  type: 'spring' as const,
+  stiffness: 400,
+  damping: 34,
+  mass: 0.85,
+};
+
+function computeRowHeights(
+  items: WidgetInstance[],
+  totalRows: number,
+  defaultHeight: number,
+  titleRowHeight = TITLE_ROW_HEIGHT,
+): number[] {
+  const titleRows = new Set<number>();
+  for (const item of items) {
+    if (item.widget === 'title' && item.position) {
+      titleRows.add(item.position.y);
+    }
+  }
+  return Array.from({ length: totalRows }, (_, i) =>
+    titleRows.has(i + 1) ? titleRowHeight : defaultHeight,
+  );
+}
+
+/**
+ * Pack items cleanly into a 2-column mobile grid following desktop reading order.
+ * Prevents desktop `y=1` title rows from colliding with or squashing mobile cards.
+ */
+function layoutForMobile(items: WidgetInstance[]): WidgetInstance[] {
+  const sorted = [...items].sort((a, b) => {
+    const ay = a.position?.y ?? 999;
+    const by = b.position?.y ?? 999;
+    if (ay !== by) return ay - by;
+    const ax = a.position?.x ?? 999;
+    const bx = b.position?.x ?? 999;
+    return ax - bx;
+  });
+
+  const occupied = new Set<string>();
+  const key = (x: number, y: number) => `${x}:${y}`;
+
+  return sorted.map((item) => {
+    const span = SIZE_SPANS[item.size];
+    const w = Math.min(span.x, 2);
+    const h = span.y;
+
+    let placedX = 1;
+    let placedY = 1;
+    outer: for (let y = 1; ; y++) {
+      for (let x = 1; x <= 2 - w + 1; x++) {
+        let free = true;
+        for (let dy = 0; dy < h && free; dy++) {
+          for (let dx = 0; dx < w && free; dx++) {
+            if (occupied.has(key(x + dx, y + dy))) free = false;
+          }
+        }
+        if (free) {
+          placedX = x;
+          placedY = y;
+          break outer;
+        }
+      }
+    }
+
+    for (let dy = 0; dy < h; dy++) {
+      for (let dx = 0; dx < w; dx++) {
+        occupied.add(key(placedX + dx, placedY + dy));
+      }
+    }
+
+    return {
+      ...item,
+      position: { x: placedX, y: placedY },
+    };
+  });
+}
+
+function yOffsetToGridRow(
+  offsetY: number,
+  rowHeights: number[],
+  gap: number,
+  defaultHeight: number,
+): number {
+  if (offsetY <= 0) return 1;
+  let acc = 0;
+  for (let i = 0; i < rowHeights.length; i++) {
+    const h = rowHeights[i];
+    if (offsetY < acc + h + gap / 2) return i + 1;
+    acc += h + gap;
+  }
+  const extra = Math.floor((offsetY - acc) / (defaultHeight + gap));
+  return rowHeights.length + 1 + Math.max(0, extra);
+}
+
+function getItemStyle(item: WidgetInstance, cols: number): CSSProperties {
+  const span = SIZE_SPANS[item.size];
+  const colSpan = Math.min(span.x, cols);
+  const rowSpan = span.y;
+
+  if (item.position) {
+    const startX = Math.max(1, Math.min(item.position.x, cols - colSpan + 1));
+    const startY = Math.max(1, item.position.y);
+    return {
+      gridColumn: `${startX} / span ${colSpan}`,
+      gridRow: `${startY} / span ${rowSpan}`,
+    };
+  }
+
+  return {
+    gridColumn: `span ${colSpan} / span ${colSpan}`,
+    gridRow: `span ${rowSpan} / span ${rowSpan}`,
+  };
+}
+
+interface DragState {
+  itemId: string;
+  size: CardSize;
+  startClientX: number;
+  startClientY: number;
+  lastClientX: number;
+  dx: number;
+  dy: number;
+  tilt: number;
+  originRect: { left: number; top: number; width: number; height: number };
+  active: boolean;
+  targetPos: GridPosition;
+}
+
+interface SectionBlockProps {
+  section: PageSection;
+  forceMobile: boolean;
+  editMode: boolean;
+  selectedId: string | null;
+  flippedId: string | null;
+  highlightedId: string | null;
+  onSelectItem: (id: string | null) => void;
+  onFlipItem: (id: string | null) => void;
+  onNotify: (message: string) => void;
+  onMoveItem?: (sectionId: string, itemId: string, position: GridPosition) => void;
+  onResizeItem?: (sectionId: string, itemId: string, size: CardSize) => void;
+  onUpdateItemData?: (sectionId: string, itemId: string, data: Record<string, unknown>) => void;
+  onDeleteItem?: (sectionId: string, itemId: string) => void;
+  onUpdateSectionTitle?: (sectionId: string, title: string) => void;
+  onRemoveSectionTitle?: (sectionId: string) => void;
+}
+
+function SectionBlock({
+  section,
+  forceMobile,
+  editMode,
+  selectedId,
+  flippedId,
+  highlightedId,
+  onSelectItem,
+  onFlipItem,
+  onNotify,
+  onMoveItem,
+  onResizeItem,
+  onUpdateItemData,
+  onDeleteItem,
+  onUpdateSectionTitle,
+  onRemoveSectionTitle,
+}: SectionBlockProps) {
+  const { locale, t } = useI18n();
+  const gridRef = useRef<HTMLDivElement | null>(null);
+  const { cols, gap, cellSize } = useGridMetrics(gridRef, forceMobile);
+  const canDrag = editMode && cols === 4;
+
+  const [drag, setDrag] = useState<DragState | null>(null);
+  const dragRef = useRef<DragState | null>(null);
+  dragRef.current = drag;
+
+  const isDragging = Boolean(drag?.active);
+
+  const displayItems = useMemo(() => {
+    if (cols === 2) return layoutForMobile(section.items);
+    if (!drag?.active) return section.items;
+    return placeItemWithCollision(section.items, drag.itemId, drag.targetPos);
+  }, [cols, section.items, drag?.active, drag?.itemId, drag?.targetPos]);
+
+  const totalRows = useMemo(() => {
+    const base = getSectionRowCount(displayItems);
+    if (isDragging && drag) {
+      return Math.max(base, drag.targetPos.y + SIZE_SPANS[drag.size].y - 1);
+    }
+    return base;
+  }, [displayItems, isDragging, drag]);
+
+  const rowHeights = useMemo(
+    () =>
+      computeRowHeights(
+        displayItems,
+        totalRows,
+        cellSize,
+        cols === 2 ? MOBILE_TITLE_ROW_HEIGHT : TITLE_ROW_HEIGHT,
+      ),
+    [displayItems, totalRows, cellSize, cols],
+  );
+  const rowHeightsRef = useRef<number[]>(rowHeights);
+  rowHeightsRef.current = rowHeights;
+
+  useEffect(() => {
+    if (!drag) return;
+
+    const handlePointerMove = (e: PointerEvent) => {
+      const current = dragRef.current;
+      if (!current) return;
+
+      const dx = e.clientX - current.startClientX;
+      const dy = e.clientY - current.startClientY;
+      if (!current.active && Math.hypot(dx, dy) <= 4) return;
+
+      const vx = e.clientX - current.lastClientX;
+      const tilt = Math.max(-3, Math.min(3, current.tilt * 0.65 + vx * 0.22 * 0.35));
+
+      const step = cellSize + gap;
+      const span = SIZE_SPANS[current.size];
+      const rawX = Math.round((current.originRect.left + dx) / step) + 1;
+      const rawY = yOffsetToGridRow(
+        current.originRect.top + dy + Math.min(current.originRect.height, cellSize) * 0.4,
+        rowHeightsRef.current,
+        gap,
+        cellSize,
+      );
+
+      setDrag({
+        ...current,
+        lastClientX: e.clientX,
+        dx,
+        dy,
+        tilt,
+        active: true,
+        targetPos: {
+          x: Math.max(1, Math.min(rawX, cols - span.x + 1)),
+          y: Math.max(1, rawY),
+        },
+      });
+    };
+
+    const handlePointerUp = () => {
+      const current = dragRef.current;
+      if (current?.active && onMoveItem) {
+        onMoveItem(section.id, current.itemId, current.targetPos);
+      }
+      setDrag(null);
+    };
+
+    window.addEventListener('pointermove', handlePointerMove);
+    window.addEventListener('pointerup', handlePointerUp);
+    window.addEventListener('pointercancel', handlePointerUp);
+    return () => {
+      window.removeEventListener('pointermove', handlePointerMove);
+      window.removeEventListener('pointerup', handlePointerUp);
+      window.removeEventListener('pointercancel', handlePointerUp);
+    };
+  }, [Boolean(drag), cellSize, gap, cols, onMoveItem, section.id]);
+
+  const handleCardPointerDown = (
+    e: ReactPointerEvent<HTMLDivElement>,
+    item: WidgetInstance,
+  ) => {
+    if (editMode) e.stopPropagation();
+    if (!canDrag || e.button !== 0 || flippedId === item.id) return;
+    const gridEl = gridRef.current;
+    if (!gridEl) return;
+
+    if (flippedId && flippedId !== item.id) {
+      onFlipItem(null);
+    }
+    onSelectItem(item.id);
+    const gridRect = gridEl.getBoundingClientRect();
+    const cardRect = e.currentTarget.getBoundingClientRect();
+
+    setDrag({
+      itemId: item.id,
+      size: item.size,
+      startClientX: e.clientX,
+      startClientY: e.clientY,
+      lastClientX: e.clientX,
+      dx: 0,
+      dy: 0,
+      tilt: 0,
+      originRect: {
+        left: cardRect.left - gridRect.left,
+        top: cardRect.top - gridRect.top,
+        width: cardRect.width,
+        height: cardRect.height,
+      },
+      active: false,
+      targetPos: item.position ?? { x: 1, y: 1 },
+    });
+  };
+
+  const draggedItem = useMemo(
+    () => (drag?.active ? section.items.find((i) => i.id === drag.itemId) ?? null : null),
+    [drag?.active, drag?.itemId, section.items],
+  );
+
+  const gridTemplateRows = rowHeights.map((h) => `${h}px`).join(' ');
+  const minHeight = isDragging
+    ? rowHeights.reduce((sum, h) => sum + h, 0) +
+      Math.max(0, rowHeights.length - 1) * gap
+    : undefined;
+
+  return (
+    <section
+      className="space-y-5"
+      onPointerDown={(e) => {
+        if (editMode && e.button === 0) {
+          onSelectItem(null);
+          onFlipItem(null);
+        }
+      }}
+    >
+      {section.title !== undefined && (
+        editMode ? (
+          <div className="group/title flex items-center gap-2">
+            <input
+              type="text"
+              value={section.title}
+              placeholder="Section title"
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={(e) => e.stopPropagation()}
+              onChange={(e) => onUpdateSectionTitle?.(section.id, e.target.value)}
+              className="-mx-2 w-full max-w-[360px] rounded-[10px] border-0 bg-transparent px-2 py-1 text-[18px] font-semibold tracking-[-0.02em] text-[#111111] transition-colors placeholder:font-normal placeholder:text-[#D4D4D8] hover:bg-black/[0.035] focus:bg-black/[0.035] focus:outline-none"
+            />
+            <button
+              type="button"
+              aria-label="Remove section title"
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={(e) => {
+                e.stopPropagation();
+                onRemoveSectionTitle?.(section.id);
+              }}
+              className="flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-full text-[#A1A1AA] opacity-0 transition-all hover:bg-black/[0.06] hover:text-[#111111] group-hover/title:opacity-100"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        ) : (
+          section.title.trim() !== '' && (
+            <h2 className="px-0.5 text-[18px] font-semibold tracking-[-0.02em] text-[#111111]">
+              {section.title}
+            </h2>
+          )
+        )
+      )}
+
+      <div className="relative">
+        <div
+          ref={gridRef}
+          className="relative grid"
+          style={{
+            gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`,
+            gridTemplateRows,
+            gridAutoRows: `${cellSize}px`,
+            gap: `${gap}px`,
+            minHeight: minHeight ? `${minHeight}px` : undefined,
+          }}
+        >
+          {/* Quiet soft-gray landing placeholder slot while dragging */}
+          {isDragging && drag && (
+            <motion.div
+              layout
+              transition={SPRING_LAYOUT}
+              aria-hidden="true"
+              className="pointer-events-none rounded-[24px] bg-black/[0.045]"
+              style={{
+                gridColumn: `${drag.targetPos.x} / span ${SIZE_SPANS[drag.size].x}`,
+                gridRow: `${drag.targetPos.y} / span ${SIZE_SPANS[drag.size].y}`,
+              }}
+            />
+          )}
+
+          {displayItems.map((item) => {
+            if (isDragging && drag?.itemId === item.id) return null;
+
+            const widgetDef = getWidget(item.widget);
+            const supportedSizes = widgetDef?.manifest.supportedSizes ?? [item.size];
+            const Editor = widgetDef?.Editor;
+            const hasEditor = Boolean(Editor);
+            const isInlineTitle = canDrag && item.widget === 'title';
+            const isFlipped = canDrag && hasEditor && flippedId === item.id;
+
+            return (
+              <motion.div
+                key={item.id}
+                data-widget-id={item.id}
+                layout
+                transition={SPRING_LAYOUT}
+                style={getItemStyle(item, cols)}
+                onPointerDown={(e) => handleCardPointerDown(e, item)}
+                onClick={(e) => {
+                  if (editMode) {
+                    e.stopPropagation();
+                    onSelectItem(item.id);
+                  }
+                }}
+                onDoubleClick={(e) => {
+                  if (editMode && hasEditor && !isFlipped) {
+                    e.stopPropagation();
+                    onFlipItem(item.id);
+                  }
+                }}
+                className={`group/edit relative min-w-0 rounded-[24px] transition-shadow duration-500 ${
+                  highlightedId === item.id
+                    ? 'ring-2 ring-[#111111]/25 ring-offset-2 ring-offset-white'
+                    : ''
+                } ${
+                  isFlipped
+                    ? 'z-20'
+                    : canDrag
+                      ? 'cursor-grab select-none touch-none'
+                      : ''
+                }`}
+              >
+                {isInlineTitle ? (
+                  <div
+                    className={`flex h-full w-full items-center rounded-[24px] px-4 transition-colors duration-200 ${
+                      selectedId === item.id
+                        ? 'bg-black/[0.045]'
+                        : 'hover:bg-black/[0.045] focus-within:bg-black/[0.045]'
+                    }`}
+                  >
+                    <input
+                      type="text"
+                      value={
+                        typeof item.data.text === 'string'
+                          ? item.data.text === 'New Section' && locale === 'zh'
+                            ? t.newSection
+                            : item.data.text
+                          : ''
+                      }
+                      placeholder={t.sectionTitlePlaceholder}
+                      onPointerDown={(e) => e.stopPropagation()}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onSelectItem(item.id);
+                      }}
+                      onChange={(e) =>
+                        onUpdateItemData?.(section.id, item.id, {
+                          ...item.data,
+                          text: e.target.value,
+                        })
+                      }
+                      className="w-full max-w-[420px] cursor-text border-0 bg-transparent p-0 text-[22px] font-semibold leading-none tracking-[-0.025em] text-[#111111] placeholder:font-normal placeholder:text-[#C4C4C4] focus:outline-none sm:text-[24px]"
+                    />
+                  </div>
+                ) : canDrag && hasEditor && Editor && widgetDef ? (
+                  <FlippableCard
+                    isFlipped={isFlipped}
+                    icon={widgetDef.manifest.icon}
+                    name={widgetDef.manifest.name}
+                    tone={item.tone ?? widgetDef.manifest.tone ?? 'white'}
+                    onDone={() => onFlipItem(null)}
+                    front={
+                      <div className="pointer-events-none h-full w-full">
+                        <WidgetRenderer instance={item} onNotify={onNotify} />
+                      </div>
+                    }
+                    back={
+                      <Editor
+                        data={item.data}
+                        onChange={(nextData) =>
+                          onUpdateItemData?.(section.id, item.id, nextData)
+                        }
+                      />
+                    }
+                  />
+                ) : (
+                  <div className={`h-full w-full ${canDrag ? 'pointer-events-none' : ''}`}>
+                    <WidgetRenderer instance={item} onNotify={onNotify} />
+                  </div>
+                )}
+
+                {canDrag && !isFlipped && (
+                  <CardEditOverlay
+                    currentSize={item.size}
+                    supportedSizes={supportedSizes}
+                    visible={selectedId === item.id}
+                    showEdit={hasEditor}
+                    onSelectSize={(nextSize) => onResizeItem?.(section.id, item.id, nextSize)}
+                    onEdit={() => onFlipItem(item.id)}
+                    onDelete={() => onDeleteItem?.(section.id, item.id)}
+                  />
+                )}
+              </motion.div>
+            );
+          })}
+        </div>
+
+        {/* Floating dragged card layer with subtle tilt & soft Bento elevation */}
+        {isDragging && drag && draggedItem && (
+          <motion.div
+            initial={false}
+            animate={{ rotate: drag.tilt, scale: 1.03 }}
+            transition={{ type: 'spring', stiffness: 450, damping: 28 }}
+            className="pointer-events-none absolute z-30 rounded-[24px] shadow-[0_24px_48px_-12px_rgba(0,0,0,0.16),0_8px_20px_-6px_rgba(0,0,0,0.08)]"
+            style={{
+              left: drag.originRect.left + drag.dx,
+              top: drag.originRect.top + drag.dy,
+              width: drag.originRect.width,
+              height: drag.originRect.height,
+            }}
+          >
+            <WidgetRenderer instance={draggedItem} onNotify={onNotify} />
+          </motion.div>
+        )}
+      </div>
+    </section>
+  );
+}
+
+interface BentoGridProps {
+  sections: PageSection[];
+  forceMobile?: boolean;
+  editMode?: boolean;
+  focusItemId?: string | null;
+  onFocusHandled?: () => void;
+  onNotify: (message: string) => void;
+  onMoveItem?: (sectionId: string, itemId: string, position: GridPosition) => void;
+  onResizeItem?: (sectionId: string, itemId: string, size: CardSize) => void;
+  onUpdateItemData?: (sectionId: string, itemId: string, data: Record<string, unknown>) => void;
+  onDeleteItem?: (sectionId: string, itemId: string) => void;
+  onUpdateSectionTitle?: (sectionId: string, title: string) => void;
+  onRemoveSectionTitle?: (sectionId: string) => void;
+}
+
+export function BentoGrid({
+  sections,
+  forceMobile = false,
+  editMode = false,
+  focusItemId = null,
+  onFocusHandled,
+  onNotify,
+  onMoveItem,
+  onResizeItem,
+  onUpdateItemData,
+  onDeleteItem,
+  onUpdateSectionTitle,
+  onRemoveSectionTitle,
+}: BentoGridProps) {
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [flippedId, setFlippedId] = useState<string | null>(null);
+  const [highlightedId, setHighlightedId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!editMode) {
+      setSelectedId(null);
+      setFlippedId(null);
+    }
+  }, [editMode]);
+
+  useEffect(() => {
+    if (!focusItemId) return;
+
+    setSelectedId(focusItemId);
+    setFlippedId(null);
+    setHighlightedId(focusItemId);
+
+    let raf1 = 0;
+    let raf2 = 0;
+
+    raf1 = window.requestAnimationFrame(() => {
+      raf2 = window.requestAnimationFrame(() => {
+        const el = document.querySelector(
+          `[data-widget-id="${CSS.escape(focusItemId)}"]`,
+        );
+        if (el instanceof HTMLElement) {
+          el.scrollIntoView({
+            behavior: 'smooth',
+            block: 'center',
+            inline: 'nearest',
+          });
+        }
+        onFocusHandled?.();
+      });
+    });
+
+    return () => {
+      window.cancelAnimationFrame(raf1);
+      window.cancelAnimationFrame(raf2);
+    };
+  }, [focusItemId, onFocusHandled]);
+
+  useEffect(() => {
+    if (!highlightedId) return;
+    const timer = window.setTimeout(() => {
+      setHighlightedId(null);
+    }, 1200);
+    return () => window.clearTimeout(timer);
+  }, [highlightedId]);
+
+  return (
+    <main className="min-w-0 flex-1 space-y-12">
+      {sections.map((section) => (
+        <SectionBlock
+          key={section.id}
+          section={section}
+          forceMobile={forceMobile}
+          editMode={editMode}
+          selectedId={selectedId}
+          flippedId={flippedId}
+          highlightedId={highlightedId}
+          onSelectItem={setSelectedId}
+          onFlipItem={setFlippedId}
+          onNotify={onNotify}
+          onMoveItem={onMoveItem}
+          onResizeItem={onResizeItem}
+          onUpdateItemData={onUpdateItemData}
+          onDeleteItem={onDeleteItem}
+          onUpdateSectionTitle={onUpdateSectionTitle}
+          onRemoveSectionTitle={onRemoveSectionTitle}
+        />
+      ))}
+    </main>
+  );
+}

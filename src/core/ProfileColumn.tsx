@@ -1,0 +1,147 @@
+import { useRef, type ChangeEvent } from 'react';
+import { Upload } from 'lucide-react';
+import type { ProfileData } from '../sdk';
+
+interface ProfileColumnProps {
+  profile: ProfileData;
+  forceMobile?: boolean;
+  editMode?: boolean;
+  onUpdateProfile?: (patch: Partial<ProfileData>) => void;
+}
+
+export function ProfileColumn({
+  profile,
+  forceMobile = false,
+  editMode = false,
+  onUpdateProfile,
+}: ProfileColumnProps) {
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const handleFileChange = (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = async () => {
+      const dataUrl = typeof reader.result === 'string' ? reader.result : '';
+      if (!dataUrl) return;
+
+      if (import.meta.env.DEV) {
+        try {
+          const res = await fetch('/__bento/upload', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ filename: file.name, dataUrl }),
+          });
+          if (res.ok) {
+            const json = (await res.json()) as { url?: string };
+            if (json.url) {
+              onUpdateProfile?.({ avatar: json.url });
+              return;
+            }
+          }
+        } catch {
+          // Fall back to inline data URL if upload middleware is unavailable
+        }
+      }
+
+      onUpdateProfile?.({ avatar: dataUrl });
+    };
+    reader.readAsDataURL(file);
+    e.target.value = '';
+  };
+
+  const avatarSizeClass = forceMobile
+    ? 'h-[116px] w-[116px]'
+    : 'h-[120px] w-[120px] lg:h-[176px] lg:w-[176px]';
+
+  return (
+    <header
+      className={
+        forceMobile
+          ? 'flex flex-col items-start'
+          : 'flex flex-col items-start lg:sticky lg:top-16 lg:w-[300px] lg:self-start xl:w-[340px]'
+      }
+    >
+      {editMode ? (
+        <div className="relative">
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="image/*"
+            onChange={handleFileChange}
+            className="hidden"
+          />
+          <button
+            type="button"
+            aria-label="Upload avatar"
+            title="Click to upload avatar"
+            onClick={() => fileInputRef.current?.click()}
+            className={`group relative cursor-pointer overflow-hidden rounded-full ring-1 ring-black/6 focus:outline-none focus-visible:ring-2 focus-visible:ring-black/25 ${avatarSizeClass}`}
+          >
+            <img
+              src={profile.avatar}
+              alt={profile.name}
+              width={176}
+              height={176}
+              fetchPriority="high"
+              decoding="async"
+              className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+            />
+            <span className="absolute inset-0 flex items-center justify-center bg-black/45 opacity-0 backdrop-blur-[2px] transition-opacity duration-200 group-hover:opacity-100">
+              <Upload className="h-7 w-7 text-white" strokeWidth={1.9} />
+            </span>
+          </button>
+        </div>
+      ) : (
+        <img
+          src={profile.avatar}
+          alt={profile.name}
+          width={176}
+          height={176}
+          fetchPriority="high"
+          decoding="async"
+          className={`${avatarSizeClass} rounded-full object-cover ring-1 ring-black/6`}
+        />
+      )}
+
+      {editMode ? (
+        <input
+          type="text"
+          value={profile.name}
+          placeholder="Your name"
+          onChange={(e) => onUpdateProfile?.({ name: e.target.value })}
+          className="mt-6 -mx-2 w-[calc(100%+1rem)] rounded-[10px] border-0 bg-transparent px-2 py-0.5 text-[34px] font-bold leading-[1.12] tracking-[-0.035em] text-[#111111] transition-colors placeholder:text-[#D4D4D8] hover:bg-black/[0.035] focus:bg-black/[0.035] focus:outline-none lg:mt-7 lg:text-[42px]"
+        />
+      ) : (
+        <h1
+          className={
+            forceMobile
+              ? 'mt-6 text-[32px] font-bold leading-[1.12] tracking-[-0.035em] text-[#111111]'
+              : 'mt-7 text-[34px] font-bold leading-[1.12] tracking-[-0.035em] text-[#111111] lg:text-[42px]'
+          }
+        >
+          {profile.name}
+        </h1>
+      )}
+
+      {editMode ? (
+        <textarea
+          rows={3}
+          value={profile.bio.join('\n')}
+          placeholder="Write a short bio..."
+          onChange={(e) =>
+            onUpdateProfile?.({ bio: e.target.value.split('\n') })
+          }
+          className="mt-3 -mx-2 w-[calc(100%+1rem)] resize-none rounded-[10px] border-0 bg-transparent px-2 py-1 text-[16px] leading-[1.55] text-[#565656] transition-colors placeholder:text-[#D4D4D8] hover:bg-black/[0.035] focus:bg-black/[0.035] focus:outline-none lg:text-[17px]"
+        />
+      ) : (
+        <div className="mt-3.5 space-y-1.5 text-[16px] leading-[1.55] text-[#565656] lg:text-[17px]">
+          {profile.bio.map((line, idx) => (
+            <p key={idx}>{line}</p>
+          ))}
+        </div>
+      )}
+    </header>
+  );
+}
