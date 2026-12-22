@@ -15,3 +15,4 @@ export {
   EditorInput,
   EditorTextarea,
 } from './primitives/EditorControls';
+export { extractUrlFromText } from './utils/extractUrl';

@@ -1,7 +1,20 @@
 import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import { Loader2, Play, Upload, X } from 'lucide-react';
 import { EditorField, EditorInput, type WidgetEditorProps } from '../../sdk';
-import type { MediaWidgetData } from './types';
+import type { MediaFit, MediaPosition, MediaWidgetData } from './types';
+
+const FIT_OPTIONS: Array<{ value: MediaFit; label: string }> = [
+  { value: 'cover', label: '铺满' },
+  { value: 'contain', label: '完整画框' },
+];
+
+const POSITION_OPTIONS: Array<{ value: MediaPosition; label: string }> = [
+  { value: 'center', label: '居中' },
+  { value: 'top', label: '偏上' },
+  { value: 'bottom', label: '偏下' },
+  { value: 'left', label: '偏左' },
+  { value: 'right', label: '偏右' },
+];
 
 const DEFAULT_MEDIA_IMAGE = '/screens/media-default.svg';
 
@@ -191,6 +204,8 @@ export function MediaEditor({
                   image: DEFAULT_MEDIA_IMAGE,
                   video: undefined,
                   sound: undefined,
+                  fit: undefined,
+                  position: undefined,
                 })
               }
               className="flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-[9px] bg-white text-[#666666] ring-1 ring-black/[0.06] transition-colors hover:text-[#111111]"
@@ -213,6 +228,54 @@ export function MediaEditor({
           )}
           <span>{uploading ? '上传中...' : '上传图片 / 视频'}</span>
         </button>
+      )}
+
+      {hasCustomMedia && (
+        <EditorField label="显示模式">
+          <div className="grid grid-cols-2 gap-1 rounded-[11px] bg-black/[0.045] p-1">
+            {FIT_OPTIONS.map((opt) => {
+              const active = (data.fit ?? 'cover') === opt.value;
+              return (
+                <button
+                  key={opt.value}
+                  type="button"
+                  onClick={() => update({ fit: opt.value })}
+                  className={`cursor-pointer whitespace-nowrap rounded-[8px] px-2 py-1.5 text-[11px] font-medium transition-colors ${
+                    active
+                      ? 'bg-white text-[#111111] shadow-[0_1px_2px_rgba(0,0,0,0.08)]'
+                      : 'text-[#6B7280] hover:text-[#111111]'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
+          </div>
+        </EditorField>
+      )}
+
+      {hasCustomMedia && (data.fit ?? 'cover') === 'cover' && (
+        <EditorField label="裁切焦点">
+          <div className="grid grid-cols-5 gap-0.5 rounded-[11px] bg-black/[0.045] p-1">
+            {POSITION_OPTIONS.map((opt) => {
+              const active = (data.position ?? 'center') === opt.value;
+              return (
+                <button
+                  key={opt.value}
+                  type="button"
+                  onClick={() => update({ position: opt.value })}
+                  className={`cursor-pointer whitespace-nowrap rounded-[7px] px-0.5 py-1.5 text-[10.5px] font-medium transition-colors ${
+                    active
+                      ? 'bg-white text-[#111111] shadow-[0_1px_2px_rgba(0,0,0,0.08)]'
+                      : 'text-[#6B7280] hover:text-[#111111]'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
+          </div>
+        </EditorField>
       )}
 
       {isVideo && (

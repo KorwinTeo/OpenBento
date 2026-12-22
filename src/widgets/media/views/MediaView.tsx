@@ -48,6 +48,8 @@ export function MediaView({ data, tone = 'white' }: WidgetViewProps<MediaWidgetD
           video={data.video}
           autoPlayVideo
           muted={!data.sound}
+          fit={data.fit}
+          objectPosition={data.position}
           paused={lightboxOpen}
           videoRef={cardVideoRef}
           alt={data.caption ?? ''}

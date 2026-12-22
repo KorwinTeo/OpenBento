@@ -8,6 +8,7 @@ import {
   buildSitemapXml,
   injectSeoIntoHtml,
 } from '../server/seo.ts';
+import { extractUrlFromText } from '../src/sdk/utils/extractUrl.ts';
 import { sanitizeHref } from '../src/sdk/utils/sanitizeHref.ts';
 
 test('isPrivateHost blocks loopback, IPv4 private, IPv6 private, and mapped addresses', () => {
@@ -250,4 +251,21 @@ test('createRateLimiter enforces max requests per window and resets after expiry
 
   // After window expires, resets
   assert.equal(limiter.check('1.2.3.4', 12_000).allowed, true);
+});
+
+test('extractUrlFromText pulls clean http(s) URLs from share copy', () => {
+  assert.equal(
+    extractUrlFromText('7.61 复制打开抖音，看看【北京初雪】https://v.douyin.com/iABC123/，真好看！'),
+    'https://v.douyin.com/iABC123/',
+  );
+  assert.equal(
+    extractUrlFromText('分享一首歌给你：https://music.163.com/song?id=123456).'),
+    'https://music.163.com/song?id=123456',
+  );
+  assert.equal(
+    extractUrlFromText('「小红书」https://xhslink.com/abc123 快来看看吧'),
+    'https://xhslink.com/abc123',
+  );
+  assert.equal(extractUrlFromText('没有链接的纯文本'), null);
+  assert.equal(extractUrlFromText('javascript:alert(1)'), null);
 });

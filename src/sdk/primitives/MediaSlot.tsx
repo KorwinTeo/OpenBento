@@ -1,10 +1,20 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
 
+const OBJECT_POSITION_CLASS = {
+  center: 'object-center',
+  top: 'object-top',
+  bottom: 'object-bottom',
+  left: 'object-left',
+  right: 'object-right',
+} as const;
+
 interface MediaSlotProps {
   src?: string;
   video?: string;
   autoPlayVideo?: boolean;
   muted?: boolean;
+  fit?: 'cover' | 'contain';
+  objectPosition?: 'center' | 'top' | 'bottom' | 'left' | 'right';
   paused?: boolean;
   videoRef?: RefObject<HTMLVideoElement | null>;
   alt?: string;
@@ -17,12 +27,16 @@ export function MediaSlot({
   video,
   autoPlayVideo = false,
   muted = true,
+  fit = 'cover',
+  objectPosition = 'center',
   paused = false,
   videoRef: externalVideoRef,
   alt = '',
   className = '',
   imgClassName = '',
 }: MediaSlotProps) {
+  const positionClass = OBJECT_POSITION_CLASS[objectPosition];
+  const isContain = fit === 'contain';
   const internalVideoRef = useRef<HTMLVideoElement | null>(null);
   const videoRef = externalVideoRef ?? internalVideoRef;
   const [hovering, setHovering] = useState(false);
@@ -74,7 +88,13 @@ export function MediaSlot({
 
   if (video && autoPlayVideo) {
     return (
-      <div className={`relative overflow-hidden bg-black/[0.04] ${className}`}>
+      <div
+        className={`relative overflow-hidden ${
+          isContain
+            ? 'flex items-center justify-center bg-[#F5F5F4] p-3.5'
+            : 'bg-black/[0.04]'
+        } ${className}`}
+      >
         <video
           ref={videoRef}
           src={video}
@@ -84,7 +104,11 @@ export function MediaSlot({
           loop
           playsInline
           preload="auto"
-          className={`h-full w-full object-cover transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-[1.03] ${imgClassName}`}
+          className={
+            isContain
+              ? `max-h-full max-w-full rounded-[10px] object-contain shadow-[0_4px_16px_rgba(0,0,0,0.08)] ring-1 ring-black/[0.06] transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-[1.02] ${imgClassName}`
+              : `h-full w-full object-cover ${positionClass} transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-[1.03] ${imgClassName}`
+          }
         />
       </div>
     );
@@ -107,16 +131,24 @@ export function MediaSlot({
     <div
       onMouseEnter={handleEnter}
       onMouseLeave={handleLeave}
-      className={`relative overflow-hidden ${className}`}
+      className={`relative overflow-hidden ${
+        isContain ? 'flex items-center justify-center bg-[#F5F5F4] p-3.5' : ''
+      } ${className}`}
     >
       {src && (
         <img
           src={src}
           alt={alt}
           loading="lazy"
-          className={`h-full w-full object-cover transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-            hovering ? 'scale-[1.03]' : 'scale-100'
-          } ${imgClassName}`}
+          className={
+            isContain
+              ? `max-h-full max-w-full rounded-[10px] object-contain shadow-[0_4px_16px_rgba(0,0,0,0.08)] ring-1 ring-black/[0.06] transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                  hovering ? 'scale-[1.02]' : 'scale-100'
+                } ${imgClassName}`
+              : `h-full w-full object-cover ${positionClass} transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                  hovering ? 'scale-[1.03]' : 'scale-100'
+                } ${imgClassName}`
+          }
         />
       )}
       {video && (
