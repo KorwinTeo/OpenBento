@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Loader2 } from 'lucide-react';
+import { useI18n } from '../../i18n';
 import {
   EditorField,
   EditorInput,
@@ -13,6 +14,8 @@ export function RedditEditor({
   data,
   onChange,
 }: WidgetEditorProps<RedditWidgetData>) {
+  const { locale } = useI18n();
+  const isZh = locale === 'zh';
   const [urlInput, setUrlInput] = useState(data.url);
   const [loading, setLoading] = useState(false);
 
@@ -55,12 +58,16 @@ export function RedditEditor({
 
   return (
     <div className="space-y-3">
-      <EditorField label="Reddit 链接">
+      <EditorField label={isZh ? 'Reddit 链接' : 'Reddit URL'}>
         <div className="relative">
           <EditorInput
             type="text"
             value={urlInput}
-            placeholder="https://www.reddit.com/r/... 或 /user/..."
+            placeholder={
+              isZh
+                ? 'https://www.reddit.com/r/... 或 /user/...'
+                : 'https://www.reddit.com/r/... or /user/...'
+            }
             onChange={(e) => setUrlInput(e.target.value)}
             className="pr-9"
           />
@@ -70,20 +77,20 @@ export function RedditEditor({
         </div>
       </EditorField>
 
-      <EditorField label="名称">
+      <EditorField label={isZh ? '名称' : 'Name'}>
         <EditorInput
           type="text"
           value={data.name}
-          placeholder="输入用户名或社区名称"
+          placeholder={isZh ? '输入用户名或社区名称' : 'User or subreddit name'}
           onChange={(e) => onChange({ ...data, name: e.target.value })}
         />
       </EditorField>
 
-      <EditorField label="简介">
+      <EditorField label={isZh ? '简介' : 'Bio'}>
         <EditorTextarea
           rows={2}
           value={data.bio ?? ''}
-          placeholder="一句话简介"
+          placeholder={isZh ? '一句话简介' : 'Short bio'}
           onChange={(e) =>
             onChange({ ...data, bio: e.target.value || undefined })
           }

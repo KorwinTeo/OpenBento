@@ -6,6 +6,7 @@ import {
   EditorTextarea,
   type WidgetEditorProps,
 } from '../../sdk';
+import { useI18n } from '../../i18n';
 import { fetchDoubanData, isDoubanInput } from './fetchDoubanData';
 import type { DoubanWidgetData } from './types';
 
@@ -13,6 +14,8 @@ export function DoubanEditor({
   data,
   onChange,
 }: WidgetEditorProps<DoubanWidgetData>) {
+  const { locale } = useI18n();
+  const isZh = locale === 'zh';
   const [urlInput, setUrlInput] = useState(data.url);
   const [loading, setLoading] = useState(false);
 
@@ -55,7 +58,7 @@ export function DoubanEditor({
 
   return (
     <div className="space-y-3">
-      <EditorField label="豆瓣主页链接">
+      <EditorField label={isZh ? '豆瓣主页链接' : 'Douban profile URL'}>
         <div className="relative">
           <EditorInput
             type="text"
@@ -70,20 +73,20 @@ export function DoubanEditor({
         </div>
       </EditorField>
 
-      <EditorField label="昵称">
+      <EditorField label={isZh ? '昵称' : 'Name'}>
         <EditorInput
           type="text"
           value={data.name}
-          placeholder="输入豆瓣昵称"
+          placeholder={isZh ? '输入豆瓣昵称' : 'Display name'}
           onChange={(e) => onChange({ ...data, name: e.target.value })}
         />
       </EditorField>
 
-      <EditorField label="简介">
+      <EditorField label={isZh ? '简介' : 'Bio'}>
         <EditorTextarea
           rows={2}
           value={data.bio ?? ''}
-          placeholder="一句话简介"
+          placeholder={isZh ? '一句话简介' : 'Short bio'}
           onChange={(e) =>
             onChange({ ...data, bio: e.target.value || undefined })
           }

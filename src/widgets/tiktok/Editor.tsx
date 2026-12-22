@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Loader2 } from 'lucide-react';
+import { useI18n } from '../../i18n';
 import { EditorField, EditorInput, type WidgetEditorProps } from '../../sdk';
 import { fetchTiktokProfile, isTiktokInput } from './fetchTiktokData';
 import type { TiktokWidgetData } from './types';
@@ -8,6 +9,8 @@ export function TiktokEditor({
   data,
   onChange,
 }: WidgetEditorProps<TiktokWidgetData>) {
+  const { locale } = useI18n();
+  const isZh = locale === 'zh';
   const [urlInput, setUrlInput] = useState(data.url);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -22,7 +25,7 @@ export function TiktokEditor({
     if (!clean || clean === lastSyncedRef.current) return;
 
     if (!isTiktokInput(clean)) {
-      setError('请输入有效的 TikTok 或抖音链接');
+      setError(isZh ? '请输入有效的 TikTok 或抖音链接' : 'Enter a valid TikTok or Douyin URL');
       return;
     }
 
@@ -34,13 +37,13 @@ export function TiktokEditor({
         const result = await fetchTiktokProfile(clean);
         if (cancelled) return;
         if (!result) {
-          setError('未获取到主页信息');
+          setError(isZh ? '未获取到主页信息' : 'Failed to fetch profile');
           return;
         }
         lastSyncedRef.current = clean;
         onChangeRef.current(result);
       } catch {
-        if (!cancelled) setError('网络请求失败');
+        if (!cancelled) setError(isZh ? '网络请求失败' : 'Network request failed');
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -54,7 +57,7 @@ export function TiktokEditor({
 
   return (
     <div className="space-y-3">
-      <EditorField label="TikTok / 抖音链接">
+      <EditorField label={isZh ? 'TikTok / 抖音链接' : 'TikTok / Douyin URL'}>
         <div className="relative">
           <EditorInput
             type="text"

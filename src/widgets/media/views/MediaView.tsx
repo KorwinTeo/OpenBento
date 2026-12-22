@@ -7,6 +7,7 @@ import {
   WidgetFrame,
   type WidgetViewProps,
 } from '../../../sdk';
+import { useI18n } from '../../../i18n';
 import type { MediaCaptionAlign, MediaWidgetData } from '../types';
 
 const OBJECT_POSITION_CLASS = {
@@ -32,6 +33,8 @@ function CaptionPill({ text }: { text: string }) {
 }
 
 export function MediaView({ data, tone = 'white' }: WidgetViewProps<MediaWidgetData>) {
+  const { locale } = useI18n();
+  const isZh = locale === 'zh';
   const [lightboxOpen, setLightboxOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0);
   const [hovering, setHovering] = useState(false);
@@ -209,7 +212,7 @@ export function MediaView({ data, tone = 'white' }: WidgetViewProps<MediaWidgetD
               >
                 <button
                   type="button"
-                  aria-label="关闭预览"
+                  aria-label={isZh ? '关闭预览' : 'Close preview'}
                   onClick={() => setLightboxOpen(false)}
                   className="fixed top-5 right-5 flex h-10 w-10 cursor-pointer items-center justify-center rounded-full bg-white/15 text-white transition-colors hover:bg-white/25"
                 >
@@ -220,7 +223,7 @@ export function MediaView({ data, tone = 'white' }: WidgetViewProps<MediaWidgetD
                   <>
                     <button
                       type="button"
-                      aria-label="上一张"
+                      aria-label={isZh ? '上一张' : 'Previous'}
                       onClick={(e) => {
                         e.stopPropagation();
                         stepSlide(-1);
@@ -231,7 +234,7 @@ export function MediaView({ data, tone = 'white' }: WidgetViewProps<MediaWidgetD
                     </button>
                     <button
                       type="button"
-                      aria-label="下一张"
+                      aria-label={isZh ? '下一张' : 'Next'}
                       onClick={(e) => {
                         e.stopPropagation();
                         stepSlide(1);

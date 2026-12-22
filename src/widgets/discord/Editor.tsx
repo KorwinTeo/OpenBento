@@ -6,6 +6,7 @@ import {
   EditorTextarea,
   type WidgetEditorProps,
 } from '../../sdk';
+import { useI18n } from '../../i18n';
 import { fetchDiscordData, isDiscordInput } from './fetchDiscordData';
 import type { DiscordWidgetData } from './types';
 
@@ -13,6 +14,8 @@ export function DiscordEditor({
   data,
   onChange,
 }: WidgetEditorProps<DiscordWidgetData>) {
+  const { locale } = useI18n();
+  const isZh = locale === 'zh';
   const [urlInput, setUrlInput] = useState(data.url);
   const [loading, setLoading] = useState(false);
 
@@ -55,7 +58,7 @@ export function DiscordEditor({
 
   return (
     <div className="space-y-3">
-      <EditorField label="Discord 链接">
+      <EditorField label={isZh ? 'Discord 链接' : 'Discord URL'}>
         <div className="relative">
           <EditorInput
             type="text"
@@ -70,20 +73,20 @@ export function DiscordEditor({
         </div>
       </EditorField>
 
-      <EditorField label="名称">
+      <EditorField label={isZh ? '名称' : 'Name'}>
         <EditorInput
           type="text"
           value={data.name}
-          placeholder="输入服务器名称"
+          placeholder={isZh ? '输入服务器名称' : 'Server name'}
           onChange={(e) => onChange({ ...data, name: e.target.value })}
         />
       </EditorField>
 
-      <EditorField label="简介">
+      <EditorField label={isZh ? '简介' : 'Bio'}>
         <EditorTextarea
           rows={2}
           value={data.description ?? ''}
-          placeholder="一句话简介"
+          placeholder={isZh ? '一句话简介' : 'Short bio'}
           onChange={(e) =>
             onChange({ ...data, description: e.target.value || undefined })
           }

@@ -16,6 +16,7 @@ import { handleRedditRequest } from './handlers/reddit.ts';
 import { handleDiscordRequest } from './handlers/discord.ts';
 import { handleXiaohongshuRequest } from './handlers/xiaohongshu.ts';
 import { handleDoubanRequest } from './handlers/douban.ts';
+import { handleShelfRequest } from './handlers/shelf.ts';
 import { handleZhihuRequest } from './handlers/zhihu.ts';
 import { handleBuyMeACoffeeRequest } from './handlers/buymeacoffee.ts';
 import { handleXiaoyuzhouRequest } from './handlers/xiaoyuzhou.ts';
@@ -45,6 +46,7 @@ export const BENTO_API_ROUTES: Array<[string, BentoRouteHandler]> = [
   ['/__bento/discord', handleDiscordRequest],
   ['/__bento/xiaohongshu', handleXiaohongshuRequest],
   ['/__bento/douban', handleDoubanRequest],
+  ['/__bento/shelf', handleShelfRequest],
   ['/__bento/zhihu', handleZhihuRequest],
   ['/__bento/buymeacoffee', handleBuyMeACoffeeRequest],
   ['/__bento/xiaoyuzhou', handleXiaoyuzhouRequest],

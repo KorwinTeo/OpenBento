@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import { EditorField, EditorInput, type WidgetEditorProps } from '../../sdk';
+import { useI18n } from '../../i18n';
 import { fetchBilibiliProfile, isBilibiliInput } from './fetchBilibiliData';
 import type { BilibiliWidgetData } from './types';
 
@@ -8,6 +9,8 @@ export function BilibiliEditor({
   data,
   onChange,
 }: WidgetEditorProps<BilibiliWidgetData>) {
+  const { locale } = useI18n();
+  const isZh = locale === 'zh';
   const [urlInput, setUrlInput] = useState(data.url);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -22,7 +25,7 @@ export function BilibiliEditor({
     if (!clean || clean === lastSyncedRef.current) return;
 
     if (!isBilibiliInput(clean)) {
-      setError('请输入有效的 B 站主页或视频链接');
+      setError(isZh ? '请输入有效的 B 站主页或视频链接' : 'Please enter a valid Bilibili URL');
       return;
     }
 
@@ -34,13 +37,13 @@ export function BilibiliEditor({
         const result = await fetchBilibiliProfile(clean);
         if (cancelled) return;
         if (!result) {
-          setError('未获取到 B 站信息');
+          setError(isZh ? '未获取到 B 站信息' : 'Failed to fetch Bilibili data');
           return;
         }
         lastSyncedRef.current = clean;
         onChangeRef.current(result);
       } catch {
-        if (!cancelled) setError('网络请求失败');
+        if (!cancelled) setError(isZh ? '网络请求失败' : 'Network request failed');
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -54,7 +57,7 @@ export function BilibiliEditor({
 
   return (
     <div className="space-y-3">
-      <EditorField label="哔哩哔哩链接">
+      <EditorField label={isZh ? '哔哩哔哩链接' : 'Bilibili URL'}>
         <div className="relative">
           <EditorInput
             type="text"

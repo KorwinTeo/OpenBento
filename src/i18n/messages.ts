@@ -62,6 +62,12 @@ export interface Messages {
   newSection: string;
   untitledSection: string;
   sectionTitlePlaceholder: string;
+  addedWidget: (label: string) => string;
+  invalidLink: string;
+  linkResolveFailed: string;
+  autoSaveFailed: string;
+  musicDefaultTitle: string;
+  musicDefaultArtist: string;
 
   // Calendar
   weekdaysMon: readonly string[];
@@ -133,6 +139,12 @@ const zh: Messages = {
   newSection: '新分区',
   untitledSection: '未命名分区',
   sectionTitlePlaceholder: '输入标题...',
+  addedWidget: (label) => `已添加 ${label}`,
+  invalidLink: '请输入有效的链接',
+  linkResolveFailed: '链接解析失败',
+  autoSaveFailed: '自动保存失败',
+  musicDefaultTitle: '音乐',
+  musicDefaultArtist: '在背面上传音频或粘贴链接',
 
   weekdaysMon: ['一', '二', '三', '四', '五', '六', '日'],
   weekdaysSun: ['日', '一', '二', '三', '四', '五', '六'],
@@ -208,6 +220,12 @@ const en: Messages = {
   newSection: 'New Section',
   untitledSection: 'Untitled section',
   sectionTitlePlaceholder: 'Section title',
+  addedWidget: (label) => `Added ${label}`,
+  invalidLink: 'Please enter a valid URL',
+  linkResolveFailed: 'Failed to resolve link',
+  autoSaveFailed: 'Auto-save failed',
+  musicDefaultTitle: 'Music',
+  musicDefaultArtist: 'Upload audio or paste a link on the back',
 
   weekdaysMon: ['M', 'T', 'W', 'T', 'F', 'S', 'S'],
   weekdaysSun: ['S', 'M', 'T', 'W', 'T', 'F', 'S'],

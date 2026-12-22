@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Loader2, MapPin } from 'lucide-react';
 import { EditorField, EditorInput, type WidgetEditorProps } from '../../sdk';
+import { useI18n } from '../../i18n';
 import type { MapWidgetData } from './types';
 
 interface GeoResult {
@@ -11,12 +12,14 @@ interface GeoResult {
 }
 
 const ZOOM_LEVELS = [
-  { label: '城市', value: 10 },
-  { label: '城区', value: 12 },
-  { label: '街道', value: 14 },
+  { zh: '城市', en: 'City', value: 10 },
+  { zh: '城区', en: 'Area', value: 12 },
+  { zh: '街道', en: 'Street', value: 14 },
 ] as const;
 
 export function MapEditor({ data, onChange }: WidgetEditorProps<MapWidgetData>) {
+  const { locale } = useI18n();
+  const isZh = locale === 'zh';
   const [query, setQuery] = useState(data.label);
   const [loading, setLoading] = useState(false);
   const [results, setResults] = useState<GeoResult[]>([]);
@@ -76,12 +79,12 @@ export function MapEditor({ data, onChange }: WidgetEditorProps<MapWidgetData>) 
 
   return (
     <div className="space-y-3">
-      <EditorField label="搜索位置">
+      <EditorField label={isZh ? '搜索位置' : 'Search location'}>
         <div className="relative">
           <EditorInput
             type="text"
             value={query}
-            placeholder="输入城市或地点..."
+            placeholder={isZh ? '输入城市或地点...' : 'City or place...'}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === 'Enter' && query.trim()) {
@@ -146,7 +149,7 @@ export function MapEditor({ data, onChange }: WidgetEditorProps<MapWidgetData>) 
         </div>
       )}
 
-      <EditorField label="缩放">
+      <EditorField label={isZh ? '缩放' : 'Zoom'}>
         <div className="grid grid-cols-3 gap-1.5">
           {ZOOM_LEVELS.map((opt) => {
             const active = Math.abs(activeZoom - opt.value) <= 1 && (
@@ -167,7 +170,7 @@ export function MapEditor({ data, onChange }: WidgetEditorProps<MapWidgetData>) 
                     : 'bg-black/[0.045] text-[#525252] hover:bg-black/[0.08]'
                 }`}
               >
-                {opt.label}
+                {isZh ? opt.zh : opt.en}
               </button>
             );
           })}

@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import { Disc3, ImagePlus, Loader2, Upload, X } from 'lucide-react';
 import { EditorField, EditorInput, type WidgetEditorProps } from '../../sdk';
+import { useI18n } from '../../i18n';
 import { fetchMusicData, isMusicUrl } from './fetchMusicData';
 import type { MusicPlayMode, MusicWidgetData } from './types';
 
-const PLAY_MODE_OPTIONS: Array<{ value: MusicPlayMode; label: string }> = [
-  { value: 'once', label: '单次' },
-  { value: 'loop', label: '循环' },
-  { value: 'list', label: '列表' },
+const PLAY_MODE_OPTIONS: Array<{ value: MusicPlayMode; zh: string; en: string }> = [
+  { value: 'once', zh: '单次', en: 'Once' },
+  { value: 'loop', zh: '循环', en: 'Loop' },
+  { value: 'list', zh: '列表', en: 'List' },
 ];
 
 function parseAudioFilename(filename: string): { title: string; artist: string } {
@@ -66,6 +67,8 @@ export function MusicEditor({
   data,
   onChange,
 }: WidgetEditorProps<MusicWidgetData>) {
+  const { locale } = useI18n();
+  const isZh = locale === 'zh';
   const [urlInput, setUrlInput] = useState(data.url);
   const [loading, setLoading] = useState(false);
   const [uploadingAudio, setUploadingAudio] = useState(false);
@@ -100,7 +103,11 @@ export function MusicEditor({
     if (!clean || clean === lastSyncedRef.current) return;
 
     if (!isMusicUrl(clean)) {
-      setError('支持网易云、QQ音乐、汽水音乐或 Spotify 链接');
+      setError(
+        isZh
+          ? '支持网易云、QQ音乐、汽水音乐或 Spotify 链接'
+          : 'Supports NetEase, QQ Music, Qishui, or Spotify links',
+      );
       return;
     }
 
@@ -112,7 +119,7 @@ export function MusicEditor({
         const result = await fetchMusicData(clean);
         if (cancelled) return;
         if (!result) {
-          setError('未获取到歌曲或歌单信息');
+          setError(isZh ? '未获取到歌曲或歌单信息' : 'Track or playlist not found');
           return;
         }
         lastSyncedRef.current = clean;
@@ -122,7 +129,7 @@ export function MusicEditor({
           playMode: dataRef.current.playMode,
         });
       } catch {
-        if (!cancelled) setError('网络请求失败');
+        if (!cancelled) setError(isZh ? '网络请求失败' : 'Network request failed');
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -132,7 +139,7 @@ export function MusicEditor({
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [urlInput]);
+  }, [urlInput, isZh]);
 
   const handleAudioUpload = async (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -148,7 +155,7 @@ export function MusicEditor({
         return;
       }
       if (!uploaded) {
-        setError('音频上传失败');
+        setError(isZh ? '音频上传失败' : 'Audio upload failed');
         return;
       }
       if (blobUrlsRef.current.audio && blobUrlsRef.current.audio !== uploaded.url) {
@@ -245,10 +252,10 @@ export function MusicEditor({
               </span>
               <div className="min-w-0 flex-1">
                 <p className="truncate text-[12px] font-medium text-[#111111]">
-                  {data.title || '音乐'}
+                  {data.title || (isZh ? '音乐' : 'Music')}
                 </p>
                 <p className="truncate text-[11px] text-[#737373]">
-                  音乐
+                  {isZh ? '音乐' : 'Music'}
                 </p>
               </div>
             </div>
@@ -265,18 +272,18 @@ export function MusicEditor({
                 ) : (
                   <Upload className="h-3 w-3 shrink-0" />
                 )}
-                <span>替换音频</span>
+                <span>{isZh ? '替换音频' : 'Replace audio'}</span>
               </button>
               <button
                 type="button"
-                aria-label="清除音频"
+                aria-label={isZh ? '清除音频' : 'Clear audio'}
                 onClick={() =>
                   onChange({
                     platform: 'local',
                     kind: 'track',
                     url: '',
-                    title: '添加音乐',
-                    artist: '网易云 / QQ / 汽水 / Spotify',
+                    title: isZh ? '添加音乐' : 'Add music',
+                    artist: isZh ? '网易云 / QQ / 汽水 / Spotify' : 'Spotify / NetEase / QQ / Qishui',
                   })
                 }
                 className="flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-[9px] bg-white text-[#666666] ring-1 ring-black/[0.06] transition-colors hover:text-[#111111]"
@@ -286,20 +293,20 @@ export function MusicEditor({
             </div>
           </div>
 
-          <EditorField label="歌名">
+          <EditorField label={isZh ? '歌名' : 'Title'}>
             <EditorInput
               type="text"
               value={data.title}
-              placeholder="输入歌名"
+              placeholder={isZh ? '输入歌名' : 'Track title'}
               onChange={(e) => onChange({ ...data, title: e.target.value })}
             />
           </EditorField>
 
-          <EditorField label="歌手">
+          <EditorField label={isZh ? '歌手' : 'Artist'}>
             <EditorInput
               type="text"
               value={data.artist}
-              placeholder="输入歌手"
+              placeholder={isZh ? '输入歌手' : 'Artist name'}
               onChange={(e) => onChange({ ...data, artist: e.target.value })}
             />
           </EditorField>
@@ -316,12 +323,20 @@ export function MusicEditor({
               ) : (
                 <ImagePlus className="h-3.5 w-3.5 shrink-0" />
               )}
-              <span>{data.cover ? '更换封面' : '上传封面'}</span>
+              <span>
+                {data.cover
+                  ? isZh
+                    ? '更换封面'
+                    : 'Replace cover'
+                  : isZh
+                    ? '上传封面'
+                    : 'Upload cover'}
+              </span>
             </button>
             {data.cover && (
               <button
                 type="button"
-                aria-label="清除封面"
+                aria-label={isZh ? '清除封面' : 'Clear cover'}
                 onClick={() => onChange({ ...data, cover: undefined })}
                 className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-[10px] bg-black/[0.045] text-[#666666] transition-colors hover:bg-black/[0.08] hover:text-[#111111]"
               >
@@ -332,12 +347,16 @@ export function MusicEditor({
         </div>
       ) : (
         <>
-          <EditorField label="音乐链接">
+          <EditorField label={isZh ? '音乐链接' : 'Music link'}>
             <div className="relative">
               <EditorInput
                 type="text"
                 value={urlInput}
-                placeholder="粘贴网易云 / QQ / 汽水 / Spotify 链接"
+                placeholder={
+                  isZh
+                    ? '粘贴网易云 / QQ / 汽水 / Spotify 链接'
+                    : 'Paste Spotify / NetEase / QQ / Qishui link'
+                }
                 onChange={(e) => setUrlInput(e.target.value)}
                 className="pr-9"
               />
@@ -358,12 +377,20 @@ export function MusicEditor({
             ) : (
               <Upload className="h-3.5 w-3.5 shrink-0" strokeWidth={2} />
             )}
-            <span>{uploadingAudio ? '上传中...' : '上传本地音频'}</span>
+            <span>
+              {uploadingAudio
+                ? isZh
+                  ? '上传中...'
+                  : 'Uploading...'
+                : isZh
+                  ? '上传本地音频'
+                  : 'Upload local audio'}
+            </span>
           </button>
         </>
       )}
 
-      <EditorField label="播放模式">
+      <EditorField label={isZh ? '播放模式' : 'Play mode'}>
         <div className="grid grid-cols-3 gap-1 rounded-[11px] bg-black/[0.045] p-1">
           {PLAY_MODE_OPTIONS.map((opt) => {
             const active = (data.playMode ?? 'once') === opt.value;
@@ -378,7 +405,7 @@ export function MusicEditor({
                     : 'text-[#6B7280] hover:text-[#111111]'
                 }`}
               >
-                {opt.label}
+                {isZh ? opt.zh : opt.en}
               </button>
             );
           })}
@@ -387,7 +414,7 @@ export function MusicEditor({
 
       <div className="flex items-center justify-between rounded-[11px] bg-black/[0.035] px-3 py-2 ring-1 ring-black/[0.04]">
         <span className="text-[12px] font-medium text-[#262626]">
-          自动播放
+          {isZh ? '自动播放' : 'Autoplay'}
         </span>
         <button
           type="button"

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Loader2 } from 'lucide-react';
+import { useI18n } from '../../i18n';
 import { EditorField, EditorInput, type WidgetEditorProps } from '../../sdk';
 import {
   fetchXProfileAndPost,
@@ -9,6 +10,8 @@ import {
 import type { XWidgetData } from './types';
 
 export function XEditor({ data, onChange }: WidgetEditorProps<XWidgetData>) {
+  const { locale } = useI18n();
+  const isZh = locale === 'zh';
   const [urlInput, setUrlInput] = useState(data.profileUrl);
   const [postUrlInput, setPostUrlInput] = useState(data.latestPostUrl ?? '');
   const [loading, setLoading] = useState(false);
@@ -30,11 +33,11 @@ export function XEditor({ data, onChange }: WidgetEditorProps<XWidgetData>) {
 
     const handle = parseXHandle(cleanUrl);
     if (!handle) {
-      setError('请输入有效的 X 链接');
+      setError(isZh ? '请输入有效的 X 链接' : 'Please enter a valid X URL');
       return;
     }
     if (cleanPost && !parseXStatusUrl(cleanPost)) {
-      setError('请输入有效的帖子链接');
+      setError(isZh ? '请输入有效的帖子链接' : 'Please enter a valid post URL');
       return;
     }
 
@@ -46,7 +49,7 @@ export function XEditor({ data, onChange }: WidgetEditorProps<XWidgetData>) {
         const result = await fetchXProfileAndPost(cleanUrl, cleanPost);
         if (cancelled) return;
         if (!result) {
-          setError('未获取到账号信息');
+          setError(isZh ? '未获取到账号信息' : 'Failed to fetch account data');
           return;
         }
         lastSyncedRef.current = `${result.profileUrl}|${cleanPost}`;
@@ -60,7 +63,7 @@ export function XEditor({ data, onChange }: WidgetEditorProps<XWidgetData>) {
           latestPost: result.latestPost,
         });
       } catch {
-        if (!cancelled) setError('网络请求失败');
+        if (!cancelled) setError(isZh ? '网络请求失败' : 'Network request failed');
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -74,7 +77,7 @@ export function XEditor({ data, onChange }: WidgetEditorProps<XWidgetData>) {
 
   return (
     <div className="space-y-4">
-      <EditorField label="X 链接">
+      <EditorField label={isZh ? 'X 链接' : 'X URL'}>
         <div className="relative">
           <EditorInput
             type="url"
@@ -95,7 +98,7 @@ export function XEditor({ data, onChange }: WidgetEditorProps<XWidgetData>) {
         </p>
       )}
 
-      <EditorField label="指定帖子链接">
+      <EditorField label={isZh ? '指定帖子链接' : 'Featured post URL'}>
         <EditorInput
           type="url"
           value={postUrlInput}

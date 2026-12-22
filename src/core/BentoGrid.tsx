@@ -53,6 +53,13 @@ function computeRowHeights(
   );
 }
 
+function getEffectiveRowSpan(item: WidgetInstance, cols: number): number {
+  if (cols === 2 && item.size === '4x1' && item.widget !== 'title') {
+    return 2;
+  }
+  return SIZE_SPANS[item.size].y;
+}
+
 /**
  * Pack items cleanly into a 2-column mobile grid following desktop reading order.
  * Prevents desktop `y=1` title rows from colliding with or squashing mobile cards.
@@ -73,7 +80,7 @@ function layoutForMobile(items: WidgetInstance[]): WidgetInstance[] {
   return sorted.map((item) => {
     const span = SIZE_SPANS[item.size];
     const w = Math.min(span.x, 2);
-    const h = span.y;
+    const h = getEffectiveRowSpan(item, 2);
 
     let placedX = 1;
     let placedY = 1;
@@ -126,7 +133,7 @@ function yOffsetToGridRow(
 function getItemStyle(item: WidgetInstance, cols: number): CSSProperties {
   const span = SIZE_SPANS[item.size];
   const colSpan = Math.min(span.x, cols);
-  const rowSpan = span.y;
+  const rowSpan = getEffectiveRowSpan(item, cols);
 
   if (item.position) {
     const startX = Math.max(1, Math.min(item.position.x, cols - colSpan + 1));
@@ -210,11 +217,20 @@ function SectionBlock({
 
   const totalRows = useMemo(() => {
     const base = getSectionRowCount(displayItems);
+    const effectiveMax =
+      cols === 2
+        ? Math.max(
+            base,
+            ...displayItems.map(
+              (it) => (it.position?.y ?? 1) + getEffectiveRowSpan(it, cols) - 1,
+            ),
+          )
+        : base;
     if (isDragging && drag) {
-      return Math.max(base, drag.targetPos.y + SIZE_SPANS[drag.size].y - 1);
+      return Math.max(effectiveMax, drag.targetPos.y + SIZE_SPANS[drag.size].y - 1);
     }
-    return base;
-  }, [displayItems, isDragging, drag]);
+    return effectiveMax;
+  }, [displayItems, cols, isDragging, drag]);
 
   const rowHeights = useMemo(
     () =>

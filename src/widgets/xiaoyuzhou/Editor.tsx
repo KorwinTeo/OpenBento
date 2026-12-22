@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Loader2 } from 'lucide-react';
+import { useI18n } from '../../i18n';
 import { EditorField, EditorInput, type WidgetEditorProps } from '../../sdk';
 import {
   fetchXiaoyuzhouData,
@@ -11,6 +12,8 @@ export function XiaoyuzhouEditor({
   data,
   onChange,
 }: WidgetEditorProps<XiaoyuzhouWidgetData>) {
+  const { locale } = useI18n();
+  const isZh = locale === 'zh';
   const [urlInput, setUrlInput] = useState(data.url);
   const [loading, setLoading] = useState(false);
 
@@ -50,7 +53,7 @@ export function XiaoyuzhouEditor({
 
   return (
     <div className="space-y-3">
-      <EditorField label="小宇宙链接">
+      <EditorField label={isZh ? '小宇宙链接' : 'Xiaoyuzhou URL'}>
         <div className="relative">
           <EditorInput
             type="text"

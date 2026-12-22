@@ -17,7 +17,7 @@ export function EmailEditor({
 
   return (
     <div className="space-y-3">
-      <EditorField label="邮箱地址">
+      <EditorField label={locale === 'zh' ? '邮箱地址' : 'Email address'}>
         <EditorInput
           type="email"
           value={data.email.replace(/^(?:mailto|email|mail|邮箱)\s*[:：]\s*/i, '')}
@@ -44,7 +44,7 @@ export function EmailEditor({
         <span className="relative h-5 w-9 shrink-0 rounded-full bg-black/15 transition-colors peer-checked:bg-[#2563EB] after:absolute after:top-0.5 after:left-0.5 after:h-4 after:w-4 after:rounded-full after:bg-white after:shadow-sm after:transition-transform peer-checked:after:translate-x-4" />
       </label>
 
-      <EditorField label="标题">
+      <EditorField label={locale === 'zh' ? '标题' : 'Title'}>
         <EditorInput
           type="text"
           value={data.label ?? ''}
@@ -53,11 +53,11 @@ export function EmailEditor({
         />
       </EditorField>
 
-      <EditorField label="简介">
+      <EditorField label={locale === 'zh' ? '简介' : 'Bio'}>
         <EditorTextarea
           rows={2}
           value={data.bio ?? ''}
-          placeholder="一句话简介"
+          placeholder={locale === 'zh' ? '一句话简介' : 'Short bio'}
           onChange={(e) => update({ bio: e.target.value || undefined })}
         />
       </EditorField>

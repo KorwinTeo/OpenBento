@@ -27,6 +27,12 @@ function SizeGlyph({ size }: { size: CardSize }) {
           <rect x="2.5" y="2.5" width="11" height="11" rx="2.5" stroke="currentColor" strokeWidth="1.6" />
         </svg>
       );
+    case '4x1':
+      return (
+        <svg viewBox="0 0 20 16" className="h-3.5 w-[18px]" fill="none" aria-hidden="true">
+          <rect x="1.5" y="6" width="17" height="4" rx="1.6" stroke="currentColor" strokeWidth="1.5" />
+        </svg>
+      );
   }
 }
 

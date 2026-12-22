@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { WidgetFrame, type WidgetViewProps } from '../../../sdk';
+import { useI18n } from '../../../i18n';
 import type { NoteFont, NoteWidgetData } from '../types';
 
 const FONT_CLASS: Record<NoteFont, string> = {
@@ -31,6 +32,7 @@ function QuoteCardBody({
   data: NoteWidgetData;
   large?: boolean;
 }) {
+  const { locale } = useI18n();
   const fontClass = FONT_CLASS[data.font ?? 'sans'];
   const containerRef = useRef<HTMLDivElement | null>(null);
   const textRef = useRef<HTMLParagraphElement | null>(null);
@@ -83,7 +85,7 @@ function QuoteCardBody({
             large ? 'text-[17.5px] leading-[1.58]' : 'text-[14px] leading-[1.5]'
           }`}
         >
-          {data.content || '写点什么...'}
+          {data.content || (locale === 'zh' ? '写点什么...' : 'Write something...')}
         </p>
       </div>
     </WidgetFrame>

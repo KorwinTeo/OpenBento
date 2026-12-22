@@ -6,7 +6,8 @@ export function CalendarEditor({
   data,
   onChange,
 }: WidgetEditorProps<CalendarWidgetData>) {
-  const { t } = useI18n();
+  const { locale, t } = useI18n();
+  const isZh = locale === 'zh';
   const weekStartsOn = data.weekStartsOn ?? 1;
   const update = (patch: Partial<CalendarWidgetData>) =>
     onChange({ ...data, ...patch });
@@ -37,16 +38,16 @@ export function CalendarEditor({
         </div>
       </EditorField>
 
-      <EditorField label="标题 / 备注">
+      <EditorField label={isZh ? '标题 / 备注' : 'Title / Note'}>
         <EditorInput
           type="text"
           value={data.label ?? ''}
-          placeholder="例如：Coffee Chat"
+          placeholder={isZh ? '例如：Coffee Chat' : 'e.g. Coffee Chat'}
           onChange={(e) => update({ label: e.target.value || undefined })}
         />
       </EditorField>
 
-      <EditorField label="预约链接">
+      <EditorField label={isZh ? '预约链接' : 'Booking link'}>
         <EditorInput
           type="url"
           value={data.url ?? ''}

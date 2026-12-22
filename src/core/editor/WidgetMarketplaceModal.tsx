@@ -14,7 +14,7 @@ type StoreCategory = 'all' | 'social' | 'contact' | 'content' | 'tools';
 
 const CONTACT_IDS = new Set(['wechat', 'qq', 'email']);
 const TOOL_IDS = new Set(['music', 'calendar', 'map']);
-const CONTENT_IDS = new Set(['media', 'note', 'title', 'link', 'github']);
+const CONTENT_IDS = new Set(['media', 'note', 'title', 'link', 'github', 'shelf']);
 
 const TONE_CLASS: Record<SurfaceTone, string> = {
   white: 'tone-white',

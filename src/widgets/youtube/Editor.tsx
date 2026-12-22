@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Loader2 } from 'lucide-react';
+import { useI18n } from '../../i18n';
 import { EditorField, EditorInput, type WidgetEditorProps } from '../../sdk';
 import { fetchYoutubeChannel, isYoutubeUrl } from './fetchYoutubeData';
 import type { YoutubeWidgetData } from './types';
@@ -8,6 +9,8 @@ export function YoutubeEditor({
   data,
   onChange,
 }: WidgetEditorProps<YoutubeWidgetData>) {
+  const { locale } = useI18n();
+  const isZh = locale === 'zh';
   const [urlInput, setUrlInput] = useState(data.url);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -24,7 +27,7 @@ export function YoutubeEditor({
     if (!clean || clean === lastSyncedRef.current) return;
 
     if (!isYoutubeUrl(clean)) {
-      setError('请输入有效的 YouTube 频道链接');
+      setError(isZh ? '请输入有效的 YouTube 频道链接' : 'Enter a valid YouTube channel URL');
       return;
     }
 
@@ -36,7 +39,7 @@ export function YoutubeEditor({
         const result = await fetchYoutubeChannel(clean);
         if (cancelled) return;
         if (!result) {
-          setError('未获取到频道信息');
+          setError(isZh ? '未获取到频道信息' : 'Failed to fetch channel info');
           return;
         }
         lastSyncedRef.current = result.url;
@@ -48,7 +51,7 @@ export function YoutubeEditor({
           thumbnails: result.videos.map((v) => v.thumbnail),
         });
       } catch {
-        if (!cancelled) setError('网络请求失败');
+        if (!cancelled) setError(isZh ? '网络请求失败' : 'Network request failed');
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -62,7 +65,7 @@ export function YoutubeEditor({
 
   return (
     <div className="space-y-4">
-      <EditorField label="YouTube 频道链接">
+      <EditorField label={isZh ? 'YouTube 频道链接' : 'YouTube channel URL'}>
         <div className="relative">
           <EditorInput
             type="url"

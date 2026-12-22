@@ -1,0 +1,97 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  isAllowedShelfImageHost,
+  parseShelfSubjectUrl,
+} from '../server/handlers/shelf.ts';
+
+test('parseShelfSubjectUrl parses Douban subjects and rejects /people/ profiles', () => {
+  assert.deepEqual(parseShelfSubjectUrl('https://movie.douban.com/subject/1291557/'), {
+    source: 'douban',
+    id: '1291557',
+    kindHint: 'movie',
+  });
+  assert.deepEqual(parseShelfSubjectUrl('https://book.douban.com/subject/35546622/'), {
+    source: 'douban',
+    id: '35546622',
+    kindHint: 'book',
+  });
+  assert.deepEqual(parseShelfSubjectUrl('https://music.douban.com/subject/22792099/'), {
+    source: 'douban',
+    id: '22792099',
+    kindHint: 'music',
+  });
+  assert.deepEqual(parseShelfSubjectUrl('https://m.douban.com/movie/subject/1292052/'), {
+    source: 'douban',
+    id: '1292052',
+    kindHint: 'movie',
+  });
+  assert.deepEqual(parseShelfSubjectUrl('https://www.douban.com/subject/1291561/'), {
+    source: 'douban',
+    id: '1291561',
+    kindHint: undefined,
+  });
+
+  // Douban profile URLs must stay handled by the douban widget
+  assert.equal(parseShelfSubjectUrl('https://www.douban.com/people/example/'), null);
+  assert.equal(parseShelfSubjectUrl('https://m.douban.com/people/123456/'), null);
+});
+
+test('parseShelfSubjectUrl parses Bangumi and TMDB URLs', () => {
+  assert.deepEqual(parseShelfSubjectUrl('https://bgm.tv/subject/400602'), {
+    source: 'bangumi',
+    id: '400602',
+  });
+  assert.deepEqual(parseShelfSubjectUrl('https://bangumi.tv/subject/328609'), {
+    source: 'bangumi',
+    id: '328609',
+  });
+  assert.deepEqual(parseShelfSubjectUrl('https://chii.in/subject/253'), {
+    source: 'bangumi',
+    id: '253',
+  });
+
+  assert.deepEqual(parseShelfSubjectUrl('https://www.themoviedb.org/movie/550-fight-club'), {
+    source: 'tmdb',
+    id: '550',
+    kindHint: 'movie',
+  });
+  assert.deepEqual(parseShelfSubjectUrl('https://themoviedb.org/tv/1396-breaking-bad'), {
+    source: 'tmdb',
+    id: '1396',
+    kindHint: 'tv',
+  });
+
+  assert.equal(parseShelfSubjectUrl('https://example.com/movie/123'), null);
+  assert.equal(parseShelfSubjectUrl('not a url'), null);
+});
+
+test('isAllowedShelfImageHost allowlists Douban, Bangumi, TMDB and rejects others', () => {
+  const allowed = [
+    'doubanio.com',
+    'img2.doubanio.com',
+    'img9.doubanio.com',
+    'douban.com',
+    'movie.douban.com',
+    'bgm.tv',
+    'lain.bgm.tv',
+    'chii.in',
+    'image.tmdb.org',
+  ];
+  for (const host of allowed) {
+    assert.equal(isAllowedShelfImageHost(host), true, `Expected ${host} allowed`);
+  }
+
+  const blocked = [
+    'localhost',
+    '127.0.0.1',
+    '192.168.1.1',
+    'evil.example',
+    'themoviedb.org',
+    'fake-doubanio.com',
+    'evil-bgm.tv',
+  ];
+  for (const host of blocked) {
+    assert.equal(isAllowedShelfImageHost(host), false, `Expected ${host} blocked`);
+  }
+});

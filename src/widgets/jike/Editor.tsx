@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Loader2 } from 'lucide-react';
+import { useI18n } from '../../i18n';
 import { EditorField, EditorInput, type WidgetEditorProps } from '../../sdk';
 import { fetchJikeProfile, isJikeUrl } from './fetchJikeData';
 import type { JikeWidgetData } from './types';
@@ -8,6 +9,8 @@ export function JikeEditor({
   data,
   onChange,
 }: WidgetEditorProps<JikeWidgetData>) {
+  const { locale } = useI18n();
+  const isZh = locale === 'zh';
   const [urlInput, setUrlInput] = useState(data.url);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -22,7 +25,7 @@ export function JikeEditor({
     if (!clean || clean === lastSyncedRef.current) return;
 
     if (!isJikeUrl(clean)) {
-      setError('请输入有效的即刻主页或动态链接');
+      setError(isZh ? '请输入有效的即刻主页或动态链接' : 'Enter a valid Jike profile or post URL');
       return;
     }
 
@@ -34,13 +37,13 @@ export function JikeEditor({
         const result = await fetchJikeProfile(clean);
         if (cancelled) return;
         if (!result) {
-          setError('未获取到即刻主页信息');
+          setError(isZh ? '未获取到即刻主页信息' : 'Failed to fetch Jike profile');
           return;
         }
         lastSyncedRef.current = clean;
         onChangeRef.current(result);
       } catch {
-        if (!cancelled) setError('网络请求失败');
+        if (!cancelled) setError(isZh ? '网络请求失败' : 'Network request failed');
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -54,7 +57,7 @@ export function JikeEditor({
 
   return (
     <div className="space-y-3">
-      <EditorField label="即刻主页链接">
+      <EditorField label={isZh ? '即刻主页链接' : 'Jike profile URL'}>
         <div className="relative">
           <EditorInput
             type="url"

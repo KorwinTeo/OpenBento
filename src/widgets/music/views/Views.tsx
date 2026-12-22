@@ -2,10 +2,11 @@ import { useEffect, type MouseEvent } from 'react';
 import { Loader2, Music2, Pause, Play } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { WidgetFrame, type WidgetViewProps } from '../../../sdk';
+import { useI18n, type Locale } from '../../../i18n';
 import { useAudioPlayer, type PlayRequest } from '../audioManager';
 import {
   PLATFORM_ACCENT,
-  PLATFORM_LABEL,
+  getPlatformLabel,
   PlatformIcon,
 } from '../PlatformIcons';
 import type { MusicPlayMode, MusicTrack, MusicWidgetData } from '../types';
@@ -17,12 +18,18 @@ function formatDuration(sec?: number): string {
   return `${m}:${String(s).padStart(2, '0')}`;
 }
 
-function getKindSuffix(data: MusicWidgetData, trackCount: number): string {
+function getKindSuffix(
+  data: MusicWidgetData,
+  trackCount: number,
+  locale: Locale,
+): string {
   if (data.kind === 'playlist') {
-    return trackCount > 0 ? ` · 歌单 · ${trackCount}首` : ' · 歌单';
+    if (locale === 'zh') return trackCount > 0 ? ` · 歌单 · ${trackCount}首` : ' · 歌单';
+    return trackCount > 0 ? ` · Playlist · ${trackCount}` : ' · Playlist';
   }
   if (data.kind === 'album') {
-    return trackCount > 0 ? ` · 专辑 · ${trackCount}首` : ' · 专辑';
+    if (locale === 'zh') return trackCount > 0 ? ` · 专辑 · ${trackCount}首` : ' · 专辑';
+    return trackCount > 0 ? ` · Album · ${trackCount}` : ' · Album';
   }
   return '';
 }
@@ -99,6 +106,7 @@ function PlayButton({
   size?: 'sm' | 'md' | 'lg';
   onClick: (e: MouseEvent) => void;
 }) {
+  const { locale } = useI18n();
   const dim =
     size === 'sm' ? 'h-7 w-7' : size === 'lg' ? 'h-10 w-10' : 'h-9 w-9';
   const iconSize =
@@ -107,7 +115,15 @@ function PlayButton({
   return (
     <button
       type="button"
-      aria-label={playing ? '暂停' : '播放'}
+      aria-label={
+        playing
+          ? locale === 'zh'
+            ? '暂停'
+            : 'Pause'
+          : locale === 'zh'
+            ? '播放'
+            : 'Play'
+      }
       onClick={onClick}
       style={{ backgroundColor: accent }}
       className={`flex ${dim} shrink-0 cursor-pointer items-center justify-center rounded-full text-white shadow-[0_3px_10px_rgba(0,0,0,0.14)] transition-transform hover:scale-105 active:scale-95`}
@@ -315,6 +331,7 @@ export function View1x1({ data }: WidgetViewProps<MusicWidgetData>) {
 }
 
 export function View2x1({ data }: WidgetViewProps<MusicWidgetData>) {
+  const { locale } = useI18n();
   const accent = PLATFORM_ACCENT[data.platform];
   const playback = useCardPlayback(data);
   const displayTitle = playback.activeTrack?.title ?? data.title;
@@ -339,8 +356,8 @@ export function View2x1({ data }: WidgetViewProps<MusicWidgetData>) {
           <div className="min-w-0">
             <div className="flex items-center gap-1.5">
               <span className="truncate text-[11px] font-medium text-[#8A8A8A]">
-                {PLATFORM_LABEL[data.platform]}
-                {getKindSuffix(data, trackCount)}
+                {getPlatformLabel(data.platform, locale)}
+                {getKindSuffix(data, trackCount, locale)}
               </span>
               {playback.isCardPlaying && <EqualizerBars color={accent} />}
             </div>
@@ -377,6 +394,7 @@ export function View2x1({ data }: WidgetViewProps<MusicWidgetData>) {
 }
 
 export function View1x2({ data }: WidgetViewProps<MusicWidgetData>) {
+  const { locale } = useI18n();
   const accent = PLATFORM_ACCENT[data.platform];
   const playback = useCardPlayback(data);
   const displayTitle = playback.activeTrack?.title ?? data.title;
@@ -388,7 +406,7 @@ export function View1x2({ data }: WidgetViewProps<MusicWidgetData>) {
         <div className="flex items-center gap-1.5">
           <PlatformIcon platform={data.platform} size={18} />
           <span className="text-[11.5px] font-medium text-[#737373]">
-            {PLATFORM_LABEL[data.platform]}
+            {getPlatformLabel(data.platform, locale)}
           </span>
         </div>
 
@@ -433,6 +451,7 @@ export function View1x2({ data }: WidgetViewProps<MusicWidgetData>) {
 }
 
 export function View2x2({ data }: WidgetViewProps<MusicWidgetData>) {
+  const { locale } = useI18n();
   const accent = PLATFORM_ACCENT[data.platform];
   const playback = useCardPlayback(data);
   const tracks = data.tracks ?? [];
@@ -457,8 +476,8 @@ export function View2x2({ data }: WidgetViewProps<MusicWidgetData>) {
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-1.5">
               <span className="truncate text-[11px] font-medium text-[#8A8A8A]">
-                {PLATFORM_LABEL[data.platform]}
-                {getKindSuffix(data, tracks.length)}
+                {getPlatformLabel(data.platform, locale)}
+                {getKindSuffix(data, tracks.length, locale)}
               </span>
               {playback.isCardPlaying && <EqualizerBars color={accent} />}
             </div>

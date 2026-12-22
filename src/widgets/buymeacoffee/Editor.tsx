@@ -5,6 +5,7 @@ import {
   EditorInput,
   type WidgetEditorProps,
 } from '../../sdk';
+import { useI18n } from '../../i18n';
 import {
   fetchBuyMeACoffeeData,
   isBuyMeACoffeeInput,
@@ -15,6 +16,8 @@ export function BuyMeACoffeeEditor({
   data,
   onChange,
 }: WidgetEditorProps<BuyMeACoffeeWidgetData>) {
+  const { locale } = useI18n();
+  const isZh = locale === 'zh';
   const [urlInput, setUrlInput] = useState(data.url);
   const [loading, setLoading] = useState(false);
 
@@ -54,7 +57,7 @@ export function BuyMeACoffeeEditor({
 
   return (
     <div className="space-y-3">
-      <EditorField label="Buy Me a Coffee 链接">
+      <EditorField label={isZh ? 'Buy Me a Coffee 链接' : 'Buy Me a Coffee URL'}>
         <div className="relative">
           <EditorInput
             type="text"

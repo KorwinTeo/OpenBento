@@ -17,6 +17,7 @@ import weiboWidget from '../widgets/weibo';
 import redditWidget from '../widgets/reddit';
 import discordWidget from '../widgets/discord';
 import xiaohongshuWidget from '../widgets/xiaohongshu';
+import shelfWidget from '../widgets/shelf';
 import doubanWidget from '../widgets/douban';
 import wechatWidget from '../widgets/wechat';
 import zhihuWidget from '../widgets/zhihu';
@@ -58,6 +59,7 @@ export function registerWidget(def: AnyWidgetDefinition) {
   redditWidget,
   discordWidget,
   xiaohongshuWidget,
+  shelfWidget,
   doubanWidget,
   wechatWidget,
   zhihuWidget,

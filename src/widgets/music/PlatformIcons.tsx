@@ -1,4 +1,5 @@
 import { useId } from 'react';
+import type { Locale } from '../../i18n';
 import type { MusicPlatform } from './types';
 
 export const PLATFORM_LABEL: Record<MusicPlatform, string> = {
@@ -8,6 +9,18 @@ export const PLATFORM_LABEL: Record<MusicPlatform, string> = {
   qishui: '汽水音乐',
   local: '音乐',
 };
+
+const PLATFORM_LABEL_EN: Record<MusicPlatform, string> = {
+  spotify: 'Spotify',
+  netease: 'NetEase Music',
+  qq: 'QQ Music',
+  qishui: 'Qishui Music',
+  local: 'Music',
+};
+
+export function getPlatformLabel(platform: MusicPlatform, locale: Locale = 'zh'): string {
+  return locale === 'zh' ? PLATFORM_LABEL[platform] : PLATFORM_LABEL_EN[platform];
+}
 
 export const PLATFORM_ACCENT: Record<MusicPlatform, string> = {
   spotify: '#1DB954',

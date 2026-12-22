@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Loader2 } from 'lucide-react';
+import { useI18n } from '../../i18n';
 import { EditorField, EditorInput, type WidgetEditorProps } from '../../sdk';
 import {
   extractThreadsUsername,
@@ -12,6 +13,8 @@ export function ThreadsEditor({
   data,
   onChange,
 }: WidgetEditorProps<ThreadsWidgetData>) {
+  const { locale } = useI18n();
+  const isZh = locale === 'zh';
   const [urlInput, setUrlInput] = useState(data.url || data.username);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -29,7 +32,7 @@ export function ThreadsEditor({
 
     const username = extractThreadsUsername(clean);
     if (!username || !isThreadsInput(clean)) {
-      setError('请输入有效的 Threads 主页链接或用户名');
+      setError(isZh ? '请输入有效的 Threads 主页链接或用户名' : 'Enter a valid Threads URL or username');
       return;
     }
     if (username === lastSyncedRef.current) return;
@@ -42,13 +45,13 @@ export function ThreadsEditor({
         const result = await fetchThreadsProfile(clean);
         if (cancelled) return;
         if (!result) {
-          setError('未获取到 Threads 主页信息');
+          setError(isZh ? '未获取到 Threads 主页信息' : 'Failed to fetch Threads profile');
           return;
         }
         lastSyncedRef.current = result.username;
         onChangeRef.current(result);
       } catch {
-        if (!cancelled) setError('网络请求失败');
+        if (!cancelled) setError(isZh ? '网络请求失败' : 'Network request failed');
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -62,7 +65,7 @@ export function ThreadsEditor({
 
   return (
     <div className="space-y-3">
-      <EditorField label="Threads 主页链接">
+      <EditorField label={isZh ? 'Threads 主页链接' : 'Threads profile URL'}>
         <div className="relative">
           <EditorInput
             type="text"

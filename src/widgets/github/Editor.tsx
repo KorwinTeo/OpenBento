@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Loader2 } from 'lucide-react';
+import { useI18n } from '../../i18n';
 import { EditorField, EditorInput, type WidgetEditorProps } from '../../sdk';
 import { fetchGithubProfile, parseGithubTarget } from './fetchGithubData';
 import type { GithubWidgetData } from './types';
@@ -8,6 +9,8 @@ export function GithubEditor({
   data,
   onChange,
 }: WidgetEditorProps<GithubWidgetData>) {
+  const { locale } = useI18n();
+  const isZh = locale === 'zh';
   const initialUrl =
     data.url ||
     (data.username
@@ -29,7 +32,7 @@ export function GithubEditor({
 
     const target = parseGithubTarget(clean);
     if (!target) {
-      setError('请输入有效的 GitHub 链接');
+      setError(isZh ? '请输入有效的 GitHub 链接' : 'Please enter a valid GitHub URL');
       return;
     }
 
@@ -41,7 +44,7 @@ export function GithubEditor({
         const result = await fetchGithubProfile(clean);
         if (cancelled) return;
         if (!result) {
-          setError('未获取到仓库或账号信息');
+          setError(isZh ? '未获取到仓库或账号信息' : 'Failed to fetch repo or profile');
           return;
         }
         lastSyncedRef.current = result.url;
@@ -63,7 +66,7 @@ export function GithubEditor({
           repos: result.repos,
         });
       } catch {
-        if (!cancelled) setError('网络请求失败');
+        if (!cancelled) setError(isZh ? '网络请求失败' : 'Network request failed');
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -77,7 +80,7 @@ export function GithubEditor({
 
   return (
     <div className="space-y-3">
-      <EditorField label="GitHub 链接">
+      <EditorField label={isZh ? 'GitHub 链接' : 'GitHub URL'}>
         <div className="relative">
           <EditorInput
             type="text"

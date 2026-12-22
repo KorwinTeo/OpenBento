@@ -10,6 +10,7 @@ import type {
 } from '../sdk';
 import { getWidget } from '../registry/widgetRegistry';
 import { useI18n } from '../i18n';
+import { getLocalizedWidgetMeta } from '../i18n/widgetMeta';
 import { ProfileColumn } from './ProfileColumn';
 import { BentoGrid } from './BentoGrid';
 import { PreviewDock, type PreviewMode } from './PreviewDock';
@@ -31,7 +32,7 @@ interface CanvasLayoutProps {
 }
 
 export function CanvasLayout({ config }: CanvasLayoutProps) {
-  const { t } = useI18n();
+  const { locale, t } = useI18n();
   const canSaveToDisk = import.meta.env.DEV;
   const showPreviewDock = useMemo(() => {
     if (import.meta.env.DEV) return true;
@@ -158,9 +159,9 @@ export function CanvasLayout({ config }: CanvasLayoutProps) {
         };
       });
       setFocusItemId(newItem.id);
-      notify(`已添加 ${label}`);
+      notify(t.addedWidget(label));
     },
-    [enterEditMode, notify],
+    [enterEditMode, notify, t],
   );
 
   const handleAddFromUrl = useCallback(
@@ -169,20 +170,23 @@ export function CanvasLayout({ config }: CanvasLayoutProps) {
       try {
         const item = await createWidgetFromUrl(rawUrl);
         if (!item) {
-          notify('请输入有效的链接');
+          notify(t.invalidLink);
           return false;
         }
         const def = getWidget(item.widget);
-        appendWidget(item, def?.manifest.name ?? item.widget);
+        const label = def
+          ? getLocalizedWidgetMeta(def.manifest.id, locale, def.manifest).name
+          : item.widget;
+        appendWidget(item, label);
         return true;
       } catch {
-        notify('链接解析失败');
+        notify(t.linkResolveFailed);
         return false;
       } finally {
         setIsAddingLink(false);
       }
     },
-    [appendWidget, notify],
+    [appendWidget, locale, notify, t],
   );
 
   const handleQuickAdd = useCallback(
@@ -203,9 +207,12 @@ export function CanvasLayout({ config }: CanvasLayoutProps) {
             ? { text: t.newSection }
             : { ...(def.defaultData as Record<string, unknown>) },
       };
-      appendWidget(newItem, def.manifest.name);
+      appendWidget(
+        newItem,
+        getLocalizedWidgetMeta(def.manifest.id, locale, def.manifest).name,
+      );
     },
-    [appendWidget, t.newSection],
+    [appendWidget, locale, t.newSection],
   );
 
   const handleAddWidgetFromMarketplace = useCallback(
@@ -231,15 +238,18 @@ export function CanvasLayout({ config }: CanvasLayoutProps) {
                   platform: 'local',
                   kind: 'track',
                   url: '',
-                  title: '音乐',
-                  artist: '在背面上传音频或粘贴链接',
+                  title: t.musicDefaultTitle,
+                  artist: t.musicDefaultArtist,
                 }
               : { ...(def.defaultData as Record<string, unknown>) },
       };
       setMarketplaceOpen(false);
-      appendWidget(newItem, def.manifest.name);
+      appendWidget(
+        newItem,
+        getLocalizedWidgetMeta(def.manifest.id, locale, def.manifest).name,
+      );
     },
-    [appendWidget, t.newSection],
+    [appendWidget, locale, t.musicDefaultArtist, t.musicDefaultTitle, t.newSection],
   );
 
   const handleMoveItem = useCallback(
@@ -399,11 +409,11 @@ export function CanvasLayout({ config }: CanvasLayoutProps) {
       }
       setSavedSnapshot(JSON.stringify(pageData));
     } catch {
-      notify('自动保存失败');
+      notify(t.autoSaveFailed);
     } finally {
       setIsSaving(false);
     }
-  }, [canSaveToDisk, pageData, notify]);
+  }, [canSaveToDisk, pageData, notify, t.autoSaveFailed]);
 
   // Debounced auto-save in local dev mode (matches Bento.me's seamless Saving... flow)
   useEffect(() => {
@@ -427,7 +437,7 @@ export function CanvasLayout({ config }: CanvasLayoutProps) {
         }
       } catch (err) {
         if (err instanceof DOMException && err.name === 'AbortError') return;
-        if (!cancelled) notify('自动保存失败');
+        if (!cancelled) notify(t.autoSaveFailed);
       } finally {
         if (!cancelled) setIsSaving(false);
       }
@@ -438,7 +448,7 @@ export function CanvasLayout({ config }: CanvasLayoutProps) {
       controller.abort();
       window.clearTimeout(timer);
     };
-  }, [canSaveToDisk, isDirty, pageData, notify]);
+  }, [canSaveToDisk, isDirty, pageData, notify, t.autoSaveFailed]);
 
   const forceMobile = showPreviewDock && previewMode === 'mobile';
   const activeEditMode = showPreviewDock && editMode && !forceMobile;

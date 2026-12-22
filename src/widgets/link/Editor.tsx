@@ -6,6 +6,7 @@ import {
   EditorTextarea,
   type WidgetEditorProps,
 } from '../../sdk';
+import { useI18n } from '../../i18n';
 import { fetchLinkData, isLinkInput } from './fetchLinkData';
 import type { LinkWidgetData } from './types';
 
@@ -27,6 +28,8 @@ export function LinkEditor({
   data,
   onChange,
 }: WidgetEditorProps<LinkWidgetData>) {
+  const { locale } = useI18n();
+  const isZh = locale === 'zh';
   const [urlInput, setUrlInput] = useState(data.url);
   const [loading, setLoading] = useState(false);
   const [uploadingField, setUploadingField] = useState<'iconUrl' | 'thumbnail' | null>(null);
@@ -83,12 +86,12 @@ export function LinkEditor({
 
   return (
     <div className="space-y-3">
-      <EditorField label="网页 / App 链接">
+      <EditorField label={isZh ? '网页 / App 链接' : 'Web / App URL'}>
         <div className="relative">
           <EditorInput
             type="text"
             value={urlInput}
-            placeholder="https://... 或 App Store 链接"
+            placeholder={isZh ? 'https://... 或 App Store 链接' : 'https://... or App Store link'}
             onChange={(e) => setUrlInput(e.target.value)}
             className="pr-9"
           />
@@ -98,16 +101,16 @@ export function LinkEditor({
         </div>
       </EditorField>
 
-      <EditorField label="标题">
+      <EditorField label={isZh ? '标题' : 'Title'}>
         <EditorInput
           type="text"
           value={data.title}
-          placeholder="输入名称或标题"
+          placeholder={isZh ? '输入名称或标题' : 'Enter name or title'}
           onChange={(e) => onChange({ ...data, title: e.target.value })}
         />
       </EditorField>
 
-      <EditorField label="副标题 / 域名">
+      <EditorField label={isZh ? '副标题 / 域名' : 'Subtitle / Domain'}>
         <EditorInput
           type="text"
           value={data.domain}
@@ -116,11 +119,11 @@ export function LinkEditor({
         />
       </EditorField>
 
-      <EditorField label="简介">
+      <EditorField label={isZh ? '简介' : 'Description'}>
         <EditorTextarea
           rows={2}
           value={data.description ?? ''}
-          placeholder="一句话简介"
+          placeholder={isZh ? '一句话简介' : 'Short description'}
           onChange={(e) =>
             onChange({ ...data, description: e.target.value || undefined })
           }
@@ -150,12 +153,12 @@ export function LinkEditor({
             ) : (
               <Upload className="h-3.5 w-3.5 shrink-0" />
             )}
-            <span>上传图标</span>
+            <span>{isZh ? '上传图标' : 'Upload icon'}</span>
           </button>
           {data.iconUrl && (
             <button
               type="button"
-              aria-label="清除图标"
+              aria-label={isZh ? '清除图标' : 'Clear icon'}
               onClick={() => onChange({ ...data, iconUrl: undefined })}
               className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-[10px] bg-black/[0.045] text-[#666666] transition-colors hover:bg-black/[0.08] hover:text-[#111111]"
             >
@@ -186,12 +189,12 @@ export function LinkEditor({
             ) : (
               <Upload className="h-3.5 w-3.5 shrink-0" />
             )}
-            <span>上传封面</span>
+            <span>{isZh ? '上传封面' : 'Upload cover'}</span>
           </button>
           {data.thumbnail && (
             <button
               type="button"
-              aria-label="清除封面"
+              aria-label={isZh ? '清除封面' : 'Clear cover'}
               onClick={() => onChange({ ...data, thumbnail: undefined })}
               className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-[10px] bg-black/[0.045] text-[#666666] transition-colors hover:bg-black/[0.08] hover:text-[#111111]"
             >

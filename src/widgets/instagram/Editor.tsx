@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Loader2 } from 'lucide-react';
+import { useI18n } from '../../i18n';
 import { EditorField, EditorInput, type WidgetEditorProps } from '../../sdk';
 import {
   extractInstagramUsername,
@@ -12,6 +13,8 @@ export function InstagramEditor({
   data,
   onChange,
 }: WidgetEditorProps<InstagramWidgetData>) {
+  const { locale } = useI18n();
+  const isZh = locale === 'zh';
   const [urlInput, setUrlInput] = useState(data.url || data.username);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -29,7 +32,7 @@ export function InstagramEditor({
 
     const username = extractInstagramUsername(clean);
     if (!username || !isInstagramInput(clean)) {
-      setError('请输入有效的 Instagram 主页链接或用户名');
+      setError(isZh ? '请输入有效的 Instagram 主页链接或用户名' : 'Enter a valid Instagram URL or username');
       return;
     }
     if (username === lastSyncedRef.current) return;
@@ -42,13 +45,13 @@ export function InstagramEditor({
         const result = await fetchInstagramProfile(clean);
         if (cancelled) return;
         if (!result) {
-          setError('未获取到 Instagram 主页信息');
+          setError(isZh ? '未获取到 Instagram 主页信息' : 'Failed to fetch Instagram profile');
           return;
         }
         lastSyncedRef.current = result.username;
         onChangeRef.current(result);
       } catch {
-        if (!cancelled) setError('网络请求失败');
+        if (!cancelled) setError(isZh ? '网络请求失败' : 'Network request failed');
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -62,7 +65,7 @@ export function InstagramEditor({
 
   return (
     <div className="space-y-3">
-      <EditorField label="Instagram 主页链接">
+      <EditorField label={isZh ? 'Instagram 主页链接' : 'Instagram profile URL'}>
         <div className="relative">
           <EditorInput
             type="text"

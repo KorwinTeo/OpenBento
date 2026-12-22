@@ -78,6 +78,10 @@ const WIDGET_META: Record<string, Record<Locale, WidgetMetaEntry>> = {
     zh: { name: '小红书', description: '展示小红书个人主页、小红书号、粉丝数与简介。' },
     en: { name: 'Xiaohongshu', description: 'RedNote profile card with handle, followers, and bio.' },
   },
+  shelf: {
+    zh: { name: '书影音', description: '书影音海报墙，支持搜索豆瓣、Bangumi、TMDB 或粘贴链接记录影视、番剧、书籍与音乐。' },
+    en: { name: 'Shelf', description: 'Poster wall for movies, TV, anime, books & music with Douban, Bangumi & TMDB search.' },
+  },
   douban: {
     zh: { name: '豆瓣', description: '展示豆瓣个人主页、简介与最近看过的书影音封面。' },
     en: { name: 'Douban', description: 'Douban profile with bio and recent book/movie covers.' },

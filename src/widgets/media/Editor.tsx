@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import { Loader2, Play, Plus, Upload, X } from 'lucide-react';
 import { EditorField, EditorInput, type WidgetEditorProps } from '../../sdk';
+import { useI18n } from '../../i18n';
 import type {
   MediaCaptionAlign,
   MediaFit,
@@ -9,30 +10,30 @@ import type {
   MediaWidgetData,
 } from './types';
 
-const CAPTION_ALIGN_OPTIONS: Array<{ value: MediaCaptionAlign; label: string }> = [
-  { value: 'left', label: '居左' },
-  { value: 'center', label: '居中' },
-  { value: 'right', label: '居右' },
+const CAPTION_ALIGN_OPTIONS: Array<{ value: MediaCaptionAlign; zh: string; en: string }> = [
+  { value: 'left', zh: '居左', en: 'Left' },
+  { value: 'center', zh: '居中', en: 'Center' },
+  { value: 'right', zh: '居右', en: 'Right' },
 ];
 
-const FIT_OPTIONS: Array<{ value: MediaFit; label: string }> = [
-  { value: 'cover', label: '铺满' },
-  { value: 'contain', label: '完整' },
+const FIT_OPTIONS: Array<{ value: MediaFit; zh: string; en: string }> = [
+  { value: 'cover', zh: '铺满', en: 'Cover' },
+  { value: 'contain', zh: '完整', en: 'Contain' },
 ];
 
-const POSITION_OPTIONS: Array<{ value: MediaPosition; label: string }> = [
-  { value: 'center', label: '居中' },
-  { value: 'top', label: '偏上' },
-  { value: 'bottom', label: '偏下' },
-  { value: 'left', label: '偏左' },
-  { value: 'right', label: '偏右' },
+const POSITION_OPTIONS: Array<{ value: MediaPosition; zh: string; en: string }> = [
+  { value: 'center', zh: '居中', en: 'Center' },
+  { value: 'top', zh: '偏上', en: 'Top' },
+  { value: 'bottom', zh: '偏下', en: 'Bottom' },
+  { value: 'left', zh: '偏左', en: 'Left' },
+  { value: 'right', zh: '偏右', en: 'Right' },
 ];
 
-const INTERVAL_OPTIONS: Array<{ value: number; label: string }> = [
-  { value: 3, label: '3秒' },
-  { value: 4, label: '4秒' },
-  { value: 6, label: '6秒' },
-  { value: 0, label: '关闭' },
+const INTERVAL_OPTIONS: Array<{ value: number; zh: string; en: string }> = [
+  { value: 3, zh: '3秒', en: '3s' },
+  { value: 4, zh: '4秒', en: '4s' },
+  { value: 6, zh: '6秒', en: '6s' },
+  { value: 0, zh: '关闭', en: 'Off' },
 ];
 
 const DEFAULT_MEDIA_IMAGE = '/screens/media-default.svg';
@@ -53,6 +54,7 @@ function getDisplayFilename(url?: string, fallback = '已上传媒体'): string 
 
 async function uploadSingleFile(
   file: File,
+  isZh: boolean,
 ): Promise<{ url: string; isVideo: boolean } | { error: string }> {
   const isVideo = file.type.startsWith('video/');
   const isNonNativeImage = NON_NATIVE_IMAGE_EXT_RE.test(file.name);
@@ -84,7 +86,9 @@ async function uploadSingleFile(
 
   if (isNonNativeImage) {
     return {
-      error: '该图片格式需要转换后才能显示，请重试或导出为 JPG / PNG / WebP',
+      error: isZh
+        ? '该图片格式需要转换后才能显示，请重试或导出为 JPG / PNG / WebP'
+        : 'Unsupported image format. Please convert to JPG, PNG, or WebP.',
     };
   }
 
@@ -97,7 +101,7 @@ async function uploadSingleFile(
   });
 
   if (!dataUrl) {
-    return { error: '读取文件失败，请重试' };
+    return { error: isZh ? '读取文件失败，请重试' : 'Failed to read file, please try again.' };
   }
   return { url: dataUrl, isVideo: false };
 }
@@ -106,6 +110,8 @@ export function MediaEditor({
   data,
   onChange,
 }: WidgetEditorProps<MediaWidgetData>) {
+  const { locale } = useI18n();
+  const isZh = locale === 'zh';
   const fileRef = useRef<HTMLInputElement | null>(null);
   const addMoreRef = useRef<HTMLInputElement | null>(null);
   const uploadSeqRef = useRef(0);
@@ -161,7 +167,7 @@ export function MediaEditor({
         let firstError: string | null = null;
         for (const file of files) {
           if (file.type.startsWith('video/')) continue;
-          const result = await uploadSingleFile(file);
+          const result = await uploadSingleFile(file, isZh);
           if (seq !== uploadSeqRef.current) return;
           if ('error' in result) {
             firstError = firstError ?? result.error;
@@ -199,7 +205,7 @@ export function MediaEditor({
       }
 
       // Single file replace
-      const result = await uploadSingleFile(files[0]);
+      const result = await uploadSingleFile(files[0], isZh);
       if (seq !== uploadSeqRef.current) return;
       if ('error' in result) {
         setError(result.error);
@@ -244,7 +250,7 @@ export function MediaEditor({
       const added: MediaSlide[] = [];
       let firstError: string | null = null;
       for (const file of files) {
-        const result = await uploadSingleFile(file);
+        const result = await uploadSingleFile(file, isZh);
         if (seq !== uploadSeqRef.current) return;
         if ('error' in result) {
           firstError = firstError ?? result.error;
@@ -354,7 +360,13 @@ export function MediaEditor({
 
   const filename = getDisplayFilename(
     isVideo ? data.video : data.image,
-    isVideo ? '已上传视频' : '已上传图片',
+    isVideo
+      ? isZh
+        ? '已上传视频'
+        : 'Uploaded video'
+      : isZh
+        ? '已上传图片'
+        : 'Uploaded image',
   );
 
   return (
@@ -380,7 +392,7 @@ export function MediaEditor({
         <div className="space-y-2.5 rounded-[12px] bg-black/[0.035] p-2.5 ring-1 ring-black/[0.05]">
           <div className="flex items-center justify-between gap-2">
             <span className="inline-flex shrink-0 items-center rounded-[5px] bg-black/[0.08] px-1.5 py-0.5 text-[10px] font-semibold text-[#262626]">
-              轮播 · {slides.length} 张
+              {isZh ? `轮播 · ${slides.length} 张` : `Slides · ${slides.length}`}
             </span>
             <div className="flex shrink-0 items-center gap-2.5">
               <button
@@ -390,11 +402,11 @@ export function MediaEditor({
                 className="inline-flex cursor-pointer items-center gap-0.5 text-[11px] font-medium text-[#111111] transition-opacity hover:opacity-70 disabled:opacity-40"
               >
                 <Plus className="h-3 w-3" strokeWidth={2.2} />
-                <span>加图</span>
+                <span>{isZh ? '加图' : 'Add'}</span>
               </button>
               <button
                 type="button"
-                aria-label="清空全部图片"
+                aria-label={isZh ? '清空全部图片' : 'Clear all slides'}
                 onClick={() => {
                   update({
                     image: DEFAULT_MEDIA_IMAGE,
@@ -410,7 +422,7 @@ export function MediaEditor({
                 }}
                 className="cursor-pointer text-[11px] font-medium text-[#737373] transition-colors hover:text-[#111111]"
               >
-                清空
+                {isZh ? '清空' : 'Clear'}
               </button>
             </div>
           </div>
@@ -437,7 +449,7 @@ export function MediaEditor({
                   </button>
                   <button
                     type="button"
-                    aria-label={`移除第 ${idx + 1} 张`}
+                    aria-label={isZh ? `移除第 ${idx + 1} 张` : `Remove slide ${idx + 1}`}
                     onClick={() => handleRemoveSlide(idx)}
                     className="absolute -top-1 -right-1 flex h-4 w-4 cursor-pointer items-center justify-center rounded-full bg-[#111111] text-white shadow-sm transition-transform hover:scale-110"
                   >
@@ -449,7 +461,7 @@ export function MediaEditor({
             <button
               type="button"
               disabled={uploading}
-              aria-label="添加图片"
+              aria-label={isZh ? '添加图片' : 'Add images'}
               onClick={() => addMoreRef.current?.click()}
               className="flex aspect-square w-full cursor-pointer items-center justify-center rounded-[9px] border border-dashed border-black/20 bg-white/70 text-[#525252] transition-colors hover:border-black/35 hover:bg-white hover:text-[#111111] disabled:opacity-50"
             >
@@ -489,7 +501,7 @@ export function MediaEditor({
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-1.5">
                 <span className="inline-flex shrink-0 items-center rounded-[5px] bg-black/[0.08] px-1.5 py-0.5 text-[10px] font-semibold text-[#262626]">
-                  {isVideo ? '视频' : '图片'}
+                  {isVideo ? (isZh ? '视频' : 'Video') : isZh ? '图片' : 'Image'}
                 </span>
               </div>
               <p className="mt-0.5 truncate text-[11.5px] text-[#525252]">
@@ -510,7 +522,15 @@ export function MediaEditor({
               ) : (
                 <Upload className="h-3 w-3 shrink-0" />
               )}
-              <span>{uploading ? '上传中...' : '替换'}</span>
+              <span>
+                {uploading
+                  ? isZh
+                    ? '上传中...'
+                    : 'Uploading...'
+                  : isZh
+                    ? '替换'
+                    : 'Replace'}
+              </span>
             </button>
             {!isVideo && (
               <button
@@ -520,12 +540,12 @@ export function MediaEditor({
                 className="flex h-7 shrink-0 cursor-pointer items-center justify-center gap-1 whitespace-nowrap rounded-[9px] bg-white px-2 text-[11.5px] font-medium text-[#111111] shadow-[0_1px_2px_rgba(0,0,0,0.04)] ring-1 ring-black/[0.06] transition-colors hover:bg-white/90 disabled:opacity-50"
               >
                 <Plus className="h-3 w-3 shrink-0" strokeWidth={2.2} />
-                <span>加图</span>
+                <span>{isZh ? '加图' : 'Add'}</span>
               </button>
             )}
             <button
               type="button"
-              aria-label="清除媒体"
+              aria-label={isZh ? '清除媒体' : 'Clear media'}
               onClick={() =>
                 update({
                   image: DEFAULT_MEDIA_IMAGE,
@@ -555,12 +575,20 @@ export function MediaEditor({
           ) : (
             <Upload className="h-3.5 w-3.5 shrink-0" strokeWidth={2} />
           )}
-          <span>{uploading ? '上传中...' : '上传图片 / 视频'}</span>
+          <span>
+            {uploading
+              ? isZh
+                ? '上传中...'
+                : 'Uploading...'
+              : isZh
+                ? '上传图片 / 视频'
+                : 'Upload image / video'}
+          </span>
         </button>
       )}
 
       {hasCustomMedia && (
-        <EditorField label="显示模式">
+        <EditorField label={isZh ? '显示模式' : 'Fit mode'}>
           <div className="grid grid-cols-2 gap-1 rounded-[11px] bg-black/[0.045] p-1">
             {FIT_OPTIONS.map((opt) => {
               const active = (data.fit ?? 'cover') === opt.value;
@@ -575,7 +603,7 @@ export function MediaEditor({
                       : 'text-[#6B7280] hover:text-[#111111]'
                   }`}
                 >
-                  {opt.label}
+                  {isZh ? opt.zh : opt.en}
                 </button>
               );
             })}
@@ -585,7 +613,15 @@ export function MediaEditor({
 
       {hasCustomMedia && (data.fit ?? 'cover') === 'cover' && (
         <EditorField
-          label={isCarousel && slides ? `第 ${safeSlideIdx + 1} 张裁切焦点` : '裁切焦点'}
+          label={
+            isCarousel && slides
+              ? isZh
+                ? `第 ${safeSlideIdx + 1} 张裁切焦点`
+                : `Slide ${safeSlideIdx + 1} focus`
+              : isZh
+                ? '裁切焦点'
+                : 'Crop focus'
+          }
         >
           <div className="grid grid-cols-5 gap-0.5 rounded-[11px] bg-black/[0.045] p-1">
             {POSITION_OPTIONS.map((opt) => {
@@ -609,7 +645,7 @@ export function MediaEditor({
                       : 'text-[#6B7280] hover:text-[#111111]'
                   }`}
                 >
-                  {opt.label}
+                  {isZh ? opt.zh : opt.en}
                 </button>
               );
             })}
@@ -618,7 +654,7 @@ export function MediaEditor({
       )}
 
       {isCarousel && (
-        <EditorField label="轮播间隔">
+        <EditorField label={isZh ? '轮播间隔' : 'Slide interval'}>
           <div className="grid grid-cols-4 gap-1 rounded-[11px] bg-black/[0.045] p-1">
             {INTERVAL_OPTIONS.map((opt) => {
               const active = (data.interval ?? 4) === opt.value;
@@ -633,7 +669,7 @@ export function MediaEditor({
                       : 'text-[#6B7280] hover:text-[#111111]'
                   }`}
                 >
-                  {opt.label}
+                  {isZh ? opt.zh : opt.en}
                 </button>
               );
             })}
@@ -644,7 +680,7 @@ export function MediaEditor({
       {isVideo && (
         <div className="flex items-center justify-between rounded-[11px] bg-black/[0.035] px-3 py-2 ring-1 ring-black/[0.04]">
           <span className="text-[12px] font-medium text-[#262626]">
-            开启声音
+            {isZh ? '开启声音' : 'Enable sound'}
           </span>
           <button
             type="button"
@@ -671,18 +707,18 @@ export function MediaEditor({
       )}
 
       {isCarousel && slides ? (
-        <EditorField label={`第 ${safeSlideIdx + 1} 张文字`}>
+        <EditorField label={isZh ? `第 ${safeSlideIdx + 1} 张文字` : `Slide ${safeSlideIdx + 1} caption`}>
           <EditorInput
             value={slides[safeSlideIdx]?.caption ?? ''}
-            placeholder="这张照片的说明文字"
+            placeholder={isZh ? '这张照片的说明文字' : 'Caption for this photo'}
             onChange={(e) => handleSlideCaptionChange(safeSlideIdx, e.target.value)}
           />
         </EditorField>
       ) : (
-        <EditorField label="底部文字">
+        <EditorField label={isZh ? '底部文字' : 'Caption'}>
           <EditorInput
             value={data.caption ?? ''}
-            placeholder="媒体说明文字"
+            placeholder={isZh ? '媒体说明文字' : 'Optional caption'}
             onChange={(e) => update({ caption: e.target.value || undefined })}
           />
         </EditorField>
@@ -691,7 +727,7 @@ export function MediaEditor({
       {hasAnyCaption && (
         <div className="flex items-center justify-between rounded-[11px] bg-black/[0.035] px-3 py-2 ring-1 ring-black/[0.04]">
           <span className="text-[12px] font-medium text-[#262626]">
-            显示文字
+            {isZh ? '显示文字' : 'Show caption'}
           </span>
           <button
             type="button"
@@ -712,7 +748,7 @@ export function MediaEditor({
       )}
 
       {hasAnyCaption && (data.showCaption ?? true) && (
-        <EditorField label="文字位置">
+        <EditorField label={isZh ? '文字位置' : 'Caption alignment'}>
           <div className="grid grid-cols-3 gap-1 rounded-[11px] bg-black/[0.045] p-1">
             {CAPTION_ALIGN_OPTIONS.map((opt) => {
               const active = (data.captionAlign ?? 'left') === opt.value;
@@ -727,7 +763,7 @@ export function MediaEditor({
                       : 'text-[#6B7280] hover:text-[#111111]'
                   }`}
                 >
-                  {opt.label}
+                  {isZh ? opt.zh : opt.en}
                 </button>
               );
             })}
@@ -736,7 +772,7 @@ export function MediaEditor({
       )}
 
       {isCarousel && slides ? (
-        <EditorField label={`第 ${safeSlideIdx + 1} 张链接`}>
+        <EditorField label={isZh ? `第 ${safeSlideIdx + 1} 张链接` : `Slide ${safeSlideIdx + 1} link`}>
           <EditorInput
             type="url"
             value={slides[safeSlideIdx]?.url ?? ''}
@@ -745,7 +781,7 @@ export function MediaEditor({
           />
         </EditorField>
       ) : (
-        <EditorField label="跳转链接">
+        <EditorField label={isZh ? '跳转链接' : 'Link URL'}>
           <EditorInput
             type="url"
             value={data.url ?? ''}
