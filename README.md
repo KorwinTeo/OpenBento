@@ -1,86 +1,146 @@
-# OpenBento
+<p align="center">
+  <img src="./public/avatar.svg" width="76" height="76" alt="OpenBento Logo" />
+</p>
 
-A minimalist, Bento.me-inspired personal homepage and Vibe Coding showcase built on a **4-layer Widget SDK & Registry architecture** (React 19, TypeScript, Tailwind CSS v4, Framer Motion).
+<h1 align="center">OpenBento</h1>
 
-## Features
+<p align="center">
+  一个极简、克制、致敬 <strong>Bento.me</strong> 的开源个人主页与组件画布。<br />
+  零数据库 · 本地拖拽编辑 · 29 款内置卡片 · 一键部署 Vercel
+</p>
 
-- **29 Built-in Widgets**: Social profiles & embeds (X, GitHub with repo README media & real contribution heatmap, YouTube, Bilibili, Instagram, Threads, Facebook, Snapchat, TikTok/Douyin, Reddit, Discord, Telegram, Xiaohongshu, Douban, Zhihu, Jike, Weibo, Xiaoyuzhou), Music (QQ Music, NetEase, Spotify, Qishui + local audio upload with cover extraction, autoplay & 3-way play mode), Media (image/video upload + lightbox), Map, Calendar, Note, Title, Buy Me a Coffee, Email, WeChat, QQ, and smart Webpage/App cards.
-- **Visual Drag-and-Drop Editor**: Edit directly in `npm run dev` — drag cards freely onto any grid cell, resize (`1x1`, `2x1`, `1x2`, `2x2`), flip cards to configure details, and auto-save directly to `src/data/page.data.json`.
-- **Widget Marketplace**: Built-in searchable modal styled with the same Bento design tokens and geometric size glyphs.
-- **Bilingual i18n (`zh` / `en`)**: Automatically follows browser language with one-click switching in the dock.
-- **Production-Ready SEO & Security**: Build-time and runtime TDK, Open Graph, Twitter Card, Schema.org JSON-LD (`ProfilePage` + `Person`), `<noscript>` crawlable fallback, `robots.txt`, `sitemap.xml`, true `404` status codes, gzip compression, SSRF protection, XSS-safe media proxy allowlist, and IP rate limiting.
-- **Mobile First**: Automatically reflows desktop coordinates into a clean 2-column mobile grid with iOS-safe input sizing.
+<p align="center">
+  <strong>简体中文</strong> · <a href="./README.en.md">English</a>
+</p>
 
-## Quick Start
+<p align="center">
+  <img src="https://img.shields.io/badge/React-19-111111?style=flat-square&logo=react" alt="React 19" />
+  <img src="https://img.shields.io/badge/TypeScript-5.8-111111?style=flat-square&logo=typescript" alt="TypeScript" />
+  <img src="https://img.shields.io/badge/Tailwind_CSS-v4-111111?style=flat-square&logo=tailwindcss" alt="Tailwind CSS v4" />
+  <img src="https://img.shields.io/badge/Widgets-29-34D399?style=flat-square" alt="29 Widgets" />
+  <img src="https://img.shields.io/badge/License-MIT-111111?style=flat-square" alt="MIT License" />
+</p>
+
+<p align="center">
+  <a href="https://vercel.com/new/clone?repository-url=https://github.com/KorwinTeo/OpenBento">
+    <img src="https://vercel.com/button" alt="Deploy with Vercel" />
+  </a>
+</p>
+
+<p align="center">
+  <img src="./docs/hero-banner.svg" alt="OpenBento Preview" width="100%" />
+</p>
+
+---
+
+## 为什么是 OpenBento？
+
+互联网应该有一块真正属于你的角落——**没有广告、没有算法、没有月费，也不用担心平台哪天关停**。
+
+- **致敬 Bento.me 的留白美学**：保留克制的网格比例、柔和圆角与自由留白，桌面端 4 列自由定位，移动端自动重排为舒适的 2 列布局。
+- **所见即所得的本地编辑器**：在 `npm run dev` 下打开页面，直接**拖拽卡片、切换尺寸（1×1 / 2×1 / 1×2 / 2×2）、翻转卡片编辑内容**，修改自动写回 `src/data/page.data.json`。
+- **零数据库，数据完全归你**：所有页面配置就是一个可读的 JSON 文件，放进 Git 就是版本历史，随时备份、随时迁移。
+- **内置组件市场 & 中英双语**：支持按分类搜索添加组件，语言默认跟随浏览器并支持一键切换 `中文 / English`。
+- **生产级 SEO 与安全加固**：构建期与运行期双端注入 TDK / Open Graph / Twitter Card / JSON-LD、`robots.txt`、`sitemap.xml`、真 `404`、Gzip 压缩、SSRF 防护、媒体代理 XSS 白名单与 IP 限流。
+
+---
+
+## 29 款内置组件一览
+
+| 分类 | 内置组件 |
+| :--- | :--- |
+| **社交媒体** | X (Twitter) · GitHub（主页/仓库 README 媒体/真实热力图）· YouTube · 哔哩哔哩 · Instagram · Threads · Facebook · Snapchat · 抖音/TikTok · Reddit · Discord · Telegram · 小红书 · 豆瓣 · 知乎 · 即刻 · 微博 |
+| **影音与内容** | 音乐（QQ音乐 / 网易云 / Spotify / 汽水音乐 + **本地音频上传与封面提取**）· 小宇宙播客 · 媒体卡片（**图片/视频上传 + 灯箱放大**）· 网页/App 智能卡片 |
+| **联系与赞赏** | 微信 · QQ · 邮箱 · Buy Me a Coffee |
+| **实用工具** | 地图定位 · 日历 · 便签文字（多字体 + 智能溢出）· 分组标题 |
+
+---
+
+## 3 步快速开始
 
 ```bash
+git clone https://github.com/KorwinTeo/OpenBento.git
+cd OpenBento
 npm install
 npm run dev
 ```
 
-Open `http://localhost:5173`. In local dev mode, a floating dock appears at the bottom with quick-add shortcuts, Widget Marketplace, Desktop/Mobile preview toggle, Language switch, and Visual Edit mode.
+打开 `http://localhost:5173`，底部会出现悬浮 Dock 栏：
+- **粘贴链接** 或点击快捷胶囊（微信 / QQ / 邮箱 / 音乐 / 更多）添加新卡片
+- 点击 **编辑** 进入自由拖拽与缩放模式，悬停卡片可翻转配置背面参数
+- 所有改动都会实时保存到本地 `src/data/page.data.json`
 
-### Starting From a Clean Template (For Forkers)
+### 一键清空为干净模板
 
-To clear demo content and start from a blank minimalist template:
+如果你想彻底清空示例数据，从零开始搭建自己的主页：
 
 ```bash
-npm run reset -- --yes                  # Reset src/data/page.data.json only
-npm run reset -- --yes --clean-uploads  # Also clear public/uploads/
+npm run reset -- --yes                  # 仅重置 page.data.json
+npm run reset -- --yes --clean-uploads  # 同时清空 public/uploads/
 ```
 
-## Deploy
+---
 
-### Option 1: Vercel (Recommended)
+## 部署上线
 
-Because Vercel has a read-only filesystem, the recommended workflow is:
+### 方式一：Vercel 一键部署（推荐）
 
-1. Edit visually on your machine with `npm run dev` (changes save to `src/data/page.data.json` and `public/uploads/`).
-2. Commit and push to your repository — Vercel builds `dist/` automatically using `vercel.json` and serves `/__bento/*` read-only proxy routes via `api/__bento/[route].ts`.
-3. Configure `SITE_URL=https://your-domain.com` in Vercel Environment Variables (see `.env.example` for all optional tokens).
+Vercel 文件系统是只读的，因此最省心的标准工作流是：
 
-> **Tip for Open-Source Forkers**: Keep your personal `src/data/page.data.json` and `public/uploads/` in a **private repository or separate branch** linked to Vercel, and keep the public `main` branch clean with starter demo data.
+1. 在本地运行 `npm run dev` 完成可视化编辑与素材上传；
+2. 提交并推送到你的仓库，Vercel 会根据 `vercel.json` 自动构建 `dist/`，并通过 `api/__bento/[route].ts` 接管只读代理接口；
+3. 在 Vercel 环境变量中配置 `SITE_URL=https://你的域名`（其余可选变量见 [`.env.example`](./.env.example)）。
 
-### Option 2: Self-Host with Node.js
+> **公私分离小贴士**：如果你想保留自己的真实照片、音视频和联系方式，建议把个人部署绑在**私有仓库或独立分支**上，公开仓库只保留轻量模板数据。
 
-Requires Node.js 22+ (runs TypeScript server files natively):
+### 方式二：Node.js 自托管（云服务器 / Docker）
+
+需要 **Node.js 22+**（原生直接运行 TypeScript 服务端代码）：
 
 ```bash
 npm run build
-SITE_URL=https://your-domain.com npm start
+SITE_URL=https://你的域名 npm start
 ```
 
-`server/prodServer.ts` serves `dist/` with built-in gzip compression, dynamic SEO injection, `/robots.txt`, `/sitemap.xml`, true `404` responses, security headers, rate limiting, and structured JSON logs. Write endpoints (`/__bento/save`, `/__bento/upload`) stay disabled (`403`) unless `BENTO_ADMIN_TOKEN` is set.
+`server/prodServer.ts` 内置了 Gzip 压缩、动态 SEO 注入、`/robots.txt`、`/sitemap.xml`、真 `404`、安全响应头、IP 限流与结构化 JSON 日志。未设置 `BENTO_ADMIN_TOKEN` 时，写接口默认禁用（返回 `403`）。
 
-## Architecture
+---
+
+## 架构设计
+
+OpenBento 采用 **4 层 Widget SDK & Registry 架构**，新增一个自定义卡片只需放在 `src/widgets/<id>/` 并注册即可：
 
 ```text
 src/
-├── sdk/                # Shared design tokens, icons, primitives & widget contract
-├── widgets/            # Self-contained, size-aware widgets (views + editor + fetchers)
-├── registry/           # Central widgetRegistry (safe fallback & marketplace support)
-├── core/               # CanvasLayout, BentoGrid, ProfileColumn, PreviewDock, AppErrorBoundary
-├── i18n/               # zh/en translations & widget metadata
-└── data/page.data.json # Declarative page layout and content
-server/                 # Shared API route handlers, SEO injector, rate limiter & prodServer
-api/__bento/[route].ts  # Vercel Serverless adapter reusing server/routes.ts
-tests/                  # Zero-dependency Node unit tests (npm test)
+├── sdk/                # 设计 Token、统一图标、基础原语与组件契约
+├── widgets/            # 自包含、多尺寸视图的卡片组件（views / editor / fetcher）
+├── registry/           # 中央组件注册表（支持错误隔离与市场检索）
+├── core/               # 画布布局、自由网格、个人资料栏、Dock、全局错误边界
+├── i18n/               # 中英双语文案与组件元数据
+└── data/page.data.json # 声明式页面数据
+server/                 # 共享 API 路由、SEO 注入、限流器与生产服务器
+api/__bento/[route].ts  # Vercel Serverless 适配层（复用 server/routes.ts）
+tests/                  # 零依赖 Node 单元测试（npm test）
 ```
 
-## Scripts
+## 常用脚本
 
-- `npm run dev` — Start Vite dev server with local editing & persistence
-- `npm run build` — Type-check and build production bundle into `dist/`
-- `npm start` — Run hardened Node.js production server (`server/prodServer.ts`)
-- `npm test` — Run unit tests (`node --test tests/*.test.ts`)
-- `npm run reset -- --yes` — Reset page config to a clean starter template
+| 命令 | 说明 |
+| :--- | :--- |
+| `npm run dev` | 启动本地开发与可视化编辑服务 |
+| `npm run build` | 类型检查并构建生产包到 `dist/` |
+| `npm start` | 启动加固版 Node.js 生产服务 |
+| `npm test` | 运行单元测试 |
+| `npm run reset -- --yes` | 重置为空白模板 |
 
-## Acknowledgments
+---
 
-A heartfelt tribute to **[Bento.me](https://bento.me)** — thank you for creating one of the most iconic, calm, and joyful personal homepage experiences on the web. Its minimalist card grid, generous whitespace, and effortless self-expression deeply inspired the design language of OpenBento.
+## 致敬 Bento.me
 
-OpenBento is an independent open-source project and is not affiliated with Bento.me.
+衷心致敬 **[Bento.me](https://bento.me)** —— 感谢它创造出互联网上最克制、最优雅、最具松弛感的个人主页体验之一。它标志性的便当盒网格、恰到好处的留白与毫无负担的自我表达，深深启发了 OpenBento 的设计语言。
+
+*OpenBento 为独立开源项目，与 Bento.me 无官方隶属关系。*
 
 ## License
 
-[MIT](./LICENSE)
+[MIT](./LICENSE) © 2026 Korwin
