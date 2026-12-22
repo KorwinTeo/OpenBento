@@ -161,10 +161,8 @@ interface SectionBlockProps {
   section: PageSection;
   forceMobile: boolean;
   editMode: boolean;
-  selectedId: string | null;
   flippedId: string | null;
   highlightedId: string | null;
-  onSelectItem: (id: string | null) => void;
   onFlipItem: (id: string | null) => void;
   onNotify: (message: string) => void;
   onMoveItem?: (sectionId: string, itemId: string, position: GridPosition) => void;
@@ -179,10 +177,8 @@ function SectionBlock({
   section,
   forceMobile,
   editMode,
-  selectedId,
   flippedId,
   highlightedId,
-  onSelectItem,
   onFlipItem,
   onNotify,
   onMoveItem,
@@ -421,12 +417,6 @@ function SectionBlock({
                 transition={SPRING_LAYOUT}
                 style={getItemStyle(item, cols)}
                 onPointerDown={(e) => handleCardPointerDown(e, item)}
-                onClick={(e) => {
-                  if (editMode) {
-                    e.stopPropagation();
-                    onSelectItem(item.id);
-                  }
-                }}
                 onDoubleClick={(e) => {
                   if (editMode && hasEditor && !isFlipped) {
                     e.stopPropagation();
@@ -508,7 +498,7 @@ function SectionBlock({
                   <CardEditOverlay
                     currentSize={item.size}
                     supportedSizes={supportedSizes}
-                    visible={selectedId === item.id}
+                    visible={false}
                     showEdit={hasEditor}
                     onSelectSize={(nextSize) => onResizeItem?.(section.id, item.id, nextSize)}
                     onEdit={() => onFlipItem(item.id)}
@@ -571,13 +561,11 @@ export function BentoGrid({
   onUpdateSectionTitle,
   onRemoveSectionTitle,
 }: BentoGridProps) {
-  const [selectedId, setSelectedId] = useState<string | null>(null);
   const [flippedId, setFlippedId] = useState<string | null>(null);
   const [highlightedId, setHighlightedId] = useState<string | null>(null);
 
   useEffect(() => {
     if (!editMode) {
-      setSelectedId(null);
       setFlippedId(null);
     }
   }, [editMode]);
@@ -585,7 +573,6 @@ export function BentoGrid({
   useEffect(() => {
     if (!focusItemId) return;
 
-    setSelectedId(focusItemId);
     setFlippedId(null);
     setHighlightedId(focusItemId);
 
@@ -630,10 +617,8 @@ export function BentoGrid({
           section={section}
           forceMobile={forceMobile}
           editMode={editMode}
-          selectedId={selectedId}
           flippedId={flippedId}
           highlightedId={highlightedId}
-          onSelectItem={setSelectedId}
           onFlipItem={setFlippedId}
           onNotify={onNotify}
           onMoveItem={onMoveItem}
