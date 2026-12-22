@@ -44,6 +44,16 @@ export function CanvasLayout({ config }: CanvasLayoutProps) {
   const [savedSnapshot, setSavedSnapshot] = useState<string>(() =>
     JSON.stringify(config),
   );
+  const lastPropConfigRef = useRef<string>(savedSnapshot);
+
+  useEffect(() => {
+    const nextSnapshot = JSON.stringify(config);
+    if (nextSnapshot !== lastPropConfigRef.current) {
+      lastPropConfigRef.current = nextSnapshot;
+      setPageData(config);
+      setSavedSnapshot(nextSnapshot);
+    }
+  }, [config]);
   const [previewMode, setPreviewMode] = useState<PreviewMode>('desktop');
   const [editMode, setEditMode] = useState(false);
   const [isSaving, setIsSaving] = useState(false);

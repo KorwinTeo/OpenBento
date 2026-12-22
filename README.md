@@ -77,8 +77,7 @@ npm run dev
 ```bash
 npm run prune                           # 预览将被清理的未引用文件（不删除）
 npm run prune -- --yes                  # 删除未被 page.data.json 引用的文件
-npm run reset -- --yes                  # 仅重置 page.data.json
-npm run reset -- --yes --clean-uploads  # 同时清空 public/uploads/
+npm run reset -- --yes                  # 一键重置为空白模板（重置 page.data.json、清空 public/uploads/、删除 dist/）
 ```
 
 ---
@@ -133,7 +132,7 @@ tests/                  # 零依赖 Node 单元测试（npm test）
 | `npm start` | 启动加固版 Node.js 生产服务 |
 | `npm test` | 运行单元测试 |
 | `npm run prune -- --yes` | 清理 `public/uploads/` 中未被 `page.data.json` 引用的冗余文件 |
-| `npm run reset -- --yes` | 重置为空白模板 |
+| `npm run reset -- --yes` | 一键重置为空白模板（同时清空 `public/uploads/` 并删除 `dist/`） |
 
 ---
 

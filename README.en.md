@@ -74,8 +74,7 @@ Before deploying, remove unused files left in `public/uploads/`, or reset back t
 ```bash
 npm run prune                           # Dry-run: list unreferenced uploads
 npm run prune -- --yes                  # Delete files not referenced in page.data.json
-npm run reset -- --yes                  # Reset src/data/page.data.json only
-npm run reset -- --yes --clean-uploads  # Also clear public/uploads/
+npm run reset -- --yes                  # Reset page.data.json, clear public/uploads/, and remove dist/
 ```
 
 ---
@@ -121,7 +120,7 @@ tests/                  # Zero-dependency Node unit tests
 - `npm start` — Run hardened Node.js production server
 - `npm test` — Run unit tests (`node --test tests/*.test.ts`)
 - `npm run prune -- --yes` — Remove unreferenced files in `public/uploads/`
-- `npm run reset -- --yes` — Reset to a clean starter template
+- `npm run reset -- --yes` — Reset to a clean starter template (clears `public/uploads/` and removes `dist/`)
 
 ---
 

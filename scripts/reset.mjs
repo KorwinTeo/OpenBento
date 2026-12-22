@@ -6,17 +6,18 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(__dirname, '..');
 const dataFilePath = path.resolve(rootDir, 'src/data/page.data.json');
 const uploadsDir = path.resolve(rootDir, 'public/uploads');
+const distDir = path.resolve(rootDir, 'dist');
 
 const args = new Set(process.argv.slice(2));
 const confirmed = args.has('--yes') || args.has('-y');
-const cleanUploads = args.has('--clean-uploads');
+const keepUploads = args.has('--keep-uploads');
 
 if (!confirmed) {
-  console.log('This script resets your Bento page to a clean starter template.');
+  console.log('This script resets your OpenBento workspace to a clean starter template.');
   console.log('Nothing was modified. Re-run with --yes to confirm:');
   console.log('');
-  console.log('  npm run reset -- --yes                  # Reset page.data.json only');
-  console.log('  npm run reset -- --yes --clean-uploads  # Also remove files in public/uploads/');
+  console.log('  npm run reset -- --yes                  # Reset page.data.json, clear public/uploads/, remove dist/');
+  console.log('  npm run reset -- --yes --keep-uploads   # Reset page.data.json & dist/, keep public/uploads/');
   process.exit(0);
 }
 
@@ -66,7 +67,7 @@ const starterData = {
 fs.writeFileSync(dataFilePath, `${JSON.stringify(starterData, null, 2)}\n`, 'utf8');
 console.log('Reset src/data/page.data.json to the clean starter template.');
 
-if (cleanUploads && fs.existsSync(uploadsDir)) {
+if (!keepUploads && fs.existsSync(uploadsDir)) {
   let removed = 0;
   for (const entry of fs.readdirSync(uploadsDir)) {
     if (entry.startsWith('.')) continue;
@@ -77,4 +78,9 @@ if (cleanUploads && fs.existsSync(uploadsDir)) {
     }
   }
   console.log(`Removed ${removed} file(s) from public/uploads/.`);
+}
+
+if (fs.existsSync(distDir)) {
+  fs.rmSync(distDir, { recursive: true, force: true });
+  console.log('Removed dist/.');
 }
