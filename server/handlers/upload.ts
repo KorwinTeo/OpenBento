@@ -9,7 +9,7 @@ import { logUpstreamError } from '../proxyFetch.ts';
 const execFileAsync = promisify(execFile);
 
 const AUDIO_EXTS = new Set(['.mp3', '.m4a', '.wav', '.flac', '.aac', '.oga', '.opus', '.ogg']);
-const VIDEO_EXTS = new Set(['.mp4', '.mov', '.webm', '.m4v', '.ogg']);
+const FASTSTART_VIDEO_EXTS = new Set(['.mp4', '.m4v', '.mov']);
 const CONVERTIBLE_IMAGE_EXTS = new Set(['.heic', '.heif', '.tif', '.tiff', '.bmp', '.dng']);
 const WEBP_TRANSCODE_EXTS = new Set([
   '.jpg',
@@ -23,7 +23,6 @@ const WEBP_TRANSCODE_EXTS = new Set([
   '.dng',
 ]);
 const APPLE_RAW_EXTS = new Set(['.heic', '.heif', '.dng']);
-const SMALL_MP4_BYTES = 2 * 1024 * 1024; // 2 MB
 const MAX_UPLOAD_BYTES = 100 * 1024 * 1024; // 100 MB
 
 const UPLOAD_MIME: Record<string, string> = {
@@ -157,43 +156,19 @@ function convertImageToWebp(inputPath: string, outputPath: string, ext: string):
   }
 }
 
-async function convertVideoToMp4(
+async function applyVideoFaststart(
   inputPath: string,
   outputPath: string,
-  faststartOnly: boolean,
 ): Promise<boolean> {
-  const args = faststartOnly
-    ? ['-y', '-i', inputPath, '-c', 'copy', '-movflags', '+faststart', outputPath]
-    : [
-        '-y',
-        '-i',
-        inputPath,
-        '-vf',
-        "scale='if(gte(iw,ih),trunc(min(1080,iw)/2)*2,-2)':'if(gte(iw,ih),-2,trunc(min(1080,ih)/2)*2)'",
-        '-c:v',
-        'libx264',
-        '-preset',
-        'medium',
-        '-crf',
-        '23',
-        '-pix_fmt',
-        'yuv420p',
-        '-c:a',
-        'aac',
-        '-b:a',
-        '128k',
-        '-movflags',
-        '+faststart',
-        outputPath,
-      ];
-
   try {
-    await execFileAsync('ffmpeg', args, {
-      timeout: faststartOnly ? 20_000 : 120_000,
-    });
+    await execFileAsync(
+      'ffmpeg',
+      ['-y', '-i', inputPath, '-c', 'copy', '-movflags', '+faststart', outputPath],
+      { timeout: 20_000 },
+    );
     return fs.existsSync(outputPath) && fs.statSync(outputPath).size > 0;
   } catch (err) {
-    logUpstreamError('upload:videoTranscode', err);
+    logUpstreamError('upload:videoFaststart', err);
     return false;
   }
 }
@@ -205,27 +180,15 @@ export async function persistUpload(
 ): Promise<string | null> {
   const ext = path.extname(finalName).toLowerCase();
 
-  if (VIDEO_EXTS.has(ext)) {
+  if (FASTSTART_VIDEO_EXTS.has(ext)) {
     const base = path.basename(finalName, ext);
     const tmpIn = path.join(uploadsDir, `.tmp-${process.pid}-${Date.now()}-${base}${ext}`);
-    const mp4Name = `${base}.mp4`;
-    const outMp4 = path.join(uploadsDir, mp4Name);
-    const faststartOnly = ext === '.mp4' && buffer.length <= SMALL_MP4_BYTES;
+    const outPath = path.join(uploadsDir, finalName);
 
     try {
       fs.writeFileSync(tmpIn, buffer);
-      const ok = await convertVideoToMp4(tmpIn, outMp4, faststartOnly);
-      if (ok) {
-        if (
-          ext === '.mp4' &&
-          !faststartOnly &&
-          fs.statSync(outMp4).size > buffer.length
-        ) {
-          fs.unlinkSync(outMp4);
-          fs.writeFileSync(path.join(uploadsDir, finalName), buffer);
-          return finalName;
-        }
-        return mp4Name;
+      if (await applyVideoFaststart(tmpIn, outPath)) {
+        return finalName;
       }
     } finally {
       try {
@@ -235,11 +198,8 @@ export async function persistUpload(
       }
     }
 
-    if (UPLOAD_MIME[ext]) {
-      fs.writeFileSync(path.join(uploadsDir, finalName), buffer);
-      return finalName;
-    }
-    return null;
+    fs.writeFileSync(outPath, buffer);
+    return finalName;
   }
 
   if (WEBP_TRANSCODE_EXTS.has(ext)) {

@@ -370,7 +370,7 @@ export function MediaEditor({
   );
 
   return (
-    <div className="space-y-3">
+    <div className="@container space-y-3">
       <input
         ref={fileRef}
         type="file"
@@ -390,7 +390,7 @@ export function MediaEditor({
 
       {isCarousel && slides ? (
         <div className="space-y-2.5 rounded-[12px] bg-black/[0.035] p-2.5 ring-1 ring-black/[0.05]">
-          <div className="flex items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="inline-flex shrink-0 items-center rounded-[5px] bg-black/[0.08] px-1.5 py-0.5 text-[10px] font-semibold text-[#262626]">
               {isZh ? `轮播 · ${slides.length} 张` : `Slides · ${slides.length}`}
             </span>
@@ -510,12 +510,12 @@ export function MediaEditor({
             </div>
           </div>
 
-          <div className="flex items-center gap-1.5">
+          <div className="grid grid-cols-[1fr_auto] gap-1.5 @[210px]:flex @[210px]:items-center">
             <button
               type="button"
               disabled={uploading}
               onClick={() => fileRef.current?.click()}
-              className="flex h-7 min-w-0 flex-1 cursor-pointer items-center justify-center gap-1 whitespace-nowrap rounded-[9px] bg-white px-2 text-[11.5px] font-medium text-[#111111] shadow-[0_1px_2px_rgba(0,0,0,0.04)] ring-1 ring-black/[0.06] transition-colors hover:bg-white/90 disabled:opacity-50"
+              className="flex h-7 min-w-0 cursor-pointer items-center justify-center gap-1 whitespace-nowrap rounded-[9px] bg-white px-2 text-[11.5px] font-medium text-[#111111] shadow-[0_1px_2px_rgba(0,0,0,0.04)] ring-1 ring-black/[0.06] transition-colors hover:bg-white/90 disabled:opacity-50 @[210px]:flex-1"
             >
               {uploading ? (
                 <Loader2 className="h-3 w-3 shrink-0 animate-spin" />
@@ -532,17 +532,6 @@ export function MediaEditor({
                     : 'Replace'}
               </span>
             </button>
-            {!isVideo && (
-              <button
-                type="button"
-                disabled={uploading}
-                onClick={() => addMoreRef.current?.click()}
-                className="flex h-7 shrink-0 cursor-pointer items-center justify-center gap-1 whitespace-nowrap rounded-[9px] bg-white px-2 text-[11.5px] font-medium text-[#111111] shadow-[0_1px_2px_rgba(0,0,0,0.04)] ring-1 ring-black/[0.06] transition-colors hover:bg-white/90 disabled:opacity-50"
-              >
-                <Plus className="h-3 w-3 shrink-0" strokeWidth={2.2} />
-                <span>{isZh ? '加图' : 'Add'}</span>
-              </button>
-            )}
             <button
               type="button"
               aria-label={isZh ? '清除媒体' : 'Clear media'}
@@ -557,10 +546,21 @@ export function MediaEditor({
                   interval: undefined,
                 })
               }
-              className="flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-[9px] bg-white text-[#666666] ring-1 ring-black/[0.06] transition-colors hover:text-[#111111]"
+              className="flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-[9px] bg-white text-[#666666] ring-1 ring-black/[0.06] transition-colors hover:text-[#111111] @[210px]:order-last"
             >
               <X className="h-3.5 w-3.5" />
             </button>
+            {!isVideo && (
+              <button
+                type="button"
+                disabled={uploading}
+                onClick={() => addMoreRef.current?.click()}
+                className="col-span-2 flex h-7 shrink-0 cursor-pointer items-center justify-center gap-1 whitespace-nowrap rounded-[9px] bg-white px-2 text-[11.5px] font-medium text-[#111111] shadow-[0_1px_2px_rgba(0,0,0,0.04)] ring-1 ring-black/[0.06] transition-colors hover:bg-white/90 disabled:opacity-50"
+              >
+                <Plus className="h-3 w-3 shrink-0" strokeWidth={2.2} />
+                <span>{isZh ? '加图' : 'Add'}</span>
+              </button>
+            )}
           </div>
         </div>
       ) : (
@@ -597,7 +597,7 @@ export function MediaEditor({
                   key={opt.value}
                   type="button"
                   onClick={() => update({ fit: opt.value })}
-                  className={`cursor-pointer whitespace-nowrap rounded-[8px] px-2 py-1.5 text-[11px] font-medium transition-colors ${
+                  className={`min-w-0 cursor-pointer truncate whitespace-nowrap rounded-[8px] px-2 py-1.5 text-[11px] font-medium transition-colors ${
                     active
                       ? 'bg-white text-[#111111] shadow-[0_1px_2px_rgba(0,0,0,0.08)]'
                       : 'text-[#6B7280] hover:text-[#111111]'
@@ -623,7 +623,7 @@ export function MediaEditor({
                 : 'Crop focus'
           }
         >
-          <div className="grid grid-cols-5 gap-0.5 rounded-[11px] bg-black/[0.045] p-1">
+          <div className="grid grid-cols-3 gap-0.5 rounded-[11px] bg-black/[0.045] p-1 @[210px]:grid-cols-5">
             {POSITION_OPTIONS.map((opt) => {
               const currentPos =
                 isCarousel && slides
@@ -639,7 +639,7 @@ export function MediaEditor({
                       ? handleSlidePositionChange(safeSlideIdx, opt.value)
                       : update({ position: opt.value })
                   }
-                  className={`cursor-pointer whitespace-nowrap rounded-[7px] px-0.5 py-1.5 text-[10.5px] font-medium transition-colors ${
+                  className={`min-w-0 cursor-pointer truncate whitespace-nowrap rounded-[7px] px-1 py-1.5 text-[10.5px] font-medium transition-colors ${
                     active
                       ? 'bg-white text-[#111111] shadow-[0_1px_2px_rgba(0,0,0,0.08)]'
                       : 'text-[#6B7280] hover:text-[#111111]'
@@ -663,7 +663,7 @@ export function MediaEditor({
                   key={opt.value}
                   type="button"
                   onClick={() => update({ interval: opt.value })}
-                  className={`cursor-pointer whitespace-nowrap rounded-[8px] px-1 py-1.5 text-[11px] font-medium transition-colors ${
+                  className={`min-w-0 cursor-pointer truncate whitespace-nowrap rounded-[8px] px-1 py-1.5 text-[11px] font-medium transition-colors ${
                     active
                       ? 'bg-white text-[#111111] shadow-[0_1px_2px_rgba(0,0,0,0.08)]'
                       : 'text-[#6B7280] hover:text-[#111111]'
@@ -757,7 +757,7 @@ export function MediaEditor({
                   key={opt.value}
                   type="button"
                   onClick={() => update({ captionAlign: opt.value })}
-                  className={`cursor-pointer whitespace-nowrap rounded-[8px] px-2 py-1.5 text-[11px] font-medium transition-colors ${
+                  className={`min-w-0 cursor-pointer truncate whitespace-nowrap rounded-[8px] px-2 py-1.5 text-[11px] font-medium transition-colors ${
                     active
                       ? 'bg-white text-[#111111] shadow-[0_1px_2px_rgba(0,0,0,0.08)]'
                       : 'text-[#6B7280] hover:text-[#111111]'
