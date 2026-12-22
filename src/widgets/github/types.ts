@@ -19,6 +19,7 @@ export interface GithubWidgetData {
   mediaUrl?: string;
   mediaType?: 'image' | 'video';
   mediaPoster?: string;
+  customCover?: string;
   contributions?: number[];
   repos?: GithubRepoItem[];
 }

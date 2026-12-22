@@ -6,7 +6,7 @@
 
 <p align="center">
   一个极简、克制、致敬 <strong>Bento.me</strong> 的开源个人主页与组件画布。<br />
-  零数据库 · 本地拖拽编辑 · 29 款内置卡片 · 一键部署 Vercel
+  零数据库 · 本地拖拽编辑 · 30 款内置卡片 · 一键部署 Vercel
 </p>
 
 <p align="center">
@@ -17,7 +17,7 @@
   <img src="https://img.shields.io/badge/React-19-111111?style=flat-square&logo=react" alt="React 19" />
   <img src="https://img.shields.io/badge/TypeScript-5.8-111111?style=flat-square&logo=typescript" alt="TypeScript" />
   <img src="https://img.shields.io/badge/Tailwind_CSS-v4-111111?style=flat-square&logo=tailwindcss" alt="Tailwind CSS v4" />
-  <img src="https://img.shields.io/badge/Widgets-29-34D399?style=flat-square" alt="29 Widgets" />
+  <img src="https://img.shields.io/badge/Widgets-30-34D399?style=flat-square" alt="30 Widgets" />
   <img src="https://img.shields.io/badge/License-MIT-111111?style=flat-square" alt="MIT License" />
 </p>
 
@@ -38,19 +38,19 @@
 互联网应该有一块真正属于你的角落——**没有广告、没有算法、没有月费，也不用担心平台哪天关停**。
 
 - **致敬 Bento.me 的留白美学**：保留克制的网格比例、柔和圆角与自由留白，桌面端 4 列自由定位，移动端自动重排为舒适的 2 列布局。
-- **所见即所得的本地编辑器**：在 `npm run dev` 下打开页面，直接**拖拽卡片、切换尺寸（1×1 / 2×1 / 1×2 / 2×2）、翻转卡片编辑内容**，修改自动写回 `src/data/page.data.json`。
+- **所见即所得的本地编辑器**：在 `npm run dev` 下打开页面，直接**拖拽卡片、切换尺寸（1×1 / 2×1 / 1×2 / 2×2 / 4×1）、翻转卡片编辑内容**，修改自动写回 `src/data/page.data.json`。
 - **零数据库，数据完全归你**：所有页面配置就是一个可读的 JSON 文件，放进 Git 就是版本历史，随时备份、随时迁移。
 - **内置组件市场 & 中英双语**：支持按分类搜索添加组件，语言默认跟随浏览器并支持一键切换 `中文 / English`。
 - **生产级 SEO 与安全加固**：构建期与运行期双端注入 TDK / Open Graph / Twitter Card / JSON-LD、`robots.txt`、`sitemap.xml`、真 `404`、Gzip 压缩、SSRF 防护、媒体代理 XSS 白名单与 IP 限流。
 
 ---
 
-## 29 款内置组件一览
+## 30 款内置组件一览
 
 | 分类 | 内置组件 |
 | :--- | :--- |
 | **社交媒体** | X (Twitter) · GitHub（主页/仓库 README 媒体/真实热力图）· YouTube · 哔哩哔哩 · Instagram · Threads · Facebook · Snapchat · 抖音/TikTok · Reddit · Discord · Telegram · 小红书 · 豆瓣 · 知乎 · 即刻 · 微博 |
-| **影音与内容** | 音乐（QQ音乐 / 网易云 / Spotify / 汽水音乐 + **本地音频上传与封面提取**）· 小宇宙播客 · 媒体卡片（**图片/视频上传 + 灯箱放大**）· 网页/App 智能卡片 |
+| **影音与内容** | 书影音（电影/剧集/番剧/书籍/音乐海报墙，支持豆瓣 / Bangumi / TMDB 搜索与链接解析）· 音乐（QQ音乐 / 网易云 / Spotify / 汽水音乐 + **本地音频上传与封面提取**）· 小宇宙播客 · 媒体卡片（**图片/视频上传 + 灯箱放大**）· 网页/App 智能卡片 |
 | **联系与赞赏** | 微信 · QQ · 邮箱 · Buy Me a Coffee |
 | **实用工具** | 地图定位 · 日历 · 便签文字（多字体 + 智能溢出）· 分组标题 |
 

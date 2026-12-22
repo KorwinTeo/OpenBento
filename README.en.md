@@ -6,7 +6,7 @@
 
 <p align="center">
   A minimalist, calm, open-source personal homepage paying tribute to <strong>Bento.me</strong>.<br />
-  Zero database · Local visual editor · 29 built-in widgets · One-click Vercel deploy
+  Zero database · Local visual editor · 30 built-in widgets · One-click Vercel deploy
 </p>
 
 <p align="center">
@@ -17,7 +17,7 @@
   <img src="https://img.shields.io/badge/React-19-111111?style=flat-square&logo=react" alt="React 19" />
   <img src="https://img.shields.io/badge/TypeScript-5.8-111111?style=flat-square&logo=typescript" alt="TypeScript" />
   <img src="https://img.shields.io/badge/Tailwind_CSS-v4-111111?style=flat-square&logo=tailwindcss" alt="Tailwind CSS v4" />
-  <img src="https://img.shields.io/badge/Widgets-29-34D399?style=flat-square" alt="29 Widgets" />
+  <img src="https://img.shields.io/badge/Widgets-30-34D399?style=flat-square" alt="30 Widgets" />
   <img src="https://img.shields.io/badge/License-MIT-111111?style=flat-square" alt="MIT License" />
 </p>
 
@@ -38,19 +38,19 @@
 Everyone deserves a quiet little corner on the web — **no ads, no algorithms, no subscriptions, and full ownership of your data.**
 
 - **Calm Bento.me Aesthetic**: Free-form 4-column desktop grid with intentional whitespace that gracefully reflows to 2 columns on mobile.
-- **Visual Local Editing**: Run `npm run dev`, drag cards anywhere, resize (`1×1`, `2×1`, `1×2`, `2×2`), flip to configure, and auto-save directly to `src/data/page.data.json`.
+- **Visual Local Editing**: Run `npm run dev`, drag cards anywhere, resize (`1×1`, `2×1`, `1×2`, `2×2`, `4×1`), flip to configure, and auto-save directly to `src/data/page.data.json`.
 - **Zero Database**: Your entire page is one clean JSON file — version it with Git, back it up anywhere, move it anytime.
 - **Built-in Widget Marketplace & i18n**: Searchable marketplace matching the Bento design system, with automatic `zh` / `en` switching.
 - **Production-Ready SEO & Security**: Build-time & runtime TDK, Open Graph, Twitter Card, Schema.org JSON-LD, `robots.txt`, `sitemap.xml`, true `404` status codes, gzip compression, SSRF guards, XSS-safe media proxy allowlist, and IP rate limiting.
 
 ---
 
-## 29 Built-in Widgets
+## 30 Built-in Widgets
 
 | Category | Widgets |
 | :--- | :--- |
 | **Social** | X (Twitter) · GitHub (profiles, repo README media & real heatmap) · YouTube · Bilibili · Instagram · Threads · Facebook · Snapchat · TikTok / Douyin · Reddit · Discord · Telegram · Xiaohongshu · Douban · Zhihu · Jike · Weibo |
-| **Media & Audio** | Music (Spotify, QQ Music, NetEase, Qishui + **local audio upload & cover extraction**) · Xiaoyuzhou Podcast · Media (image/video upload + lightbox) · Smart Webpage / App cards |
+| **Media & Audio** | Shelf (poster wall for movies, TV, anime, books & music with Douban / Bangumi / TMDB search & URL lookup) · Music (Spotify, QQ Music, NetEase, Qishui + **local audio upload & cover extraction**) · Xiaoyuzhou Podcast · Media (image/video upload + lightbox) · Smart Webpage / App cards |
 | **Contact & Support** | WeChat · QQ · Email · Buy Me a Coffee |
 | **Utilities** | Map · Calendar · Note (multi-font & smart overflow) · Section Title |
 
