@@ -1,4 +1,4 @@
-import { useRef, type ChangeEvent } from 'react';
+import { useLayoutEffect, useRef, useState, type ChangeEvent } from 'react';
 import { Upload } from 'lucide-react';
 import type { ProfileData } from '../sdk';
 
@@ -16,6 +16,35 @@ export function ProfileColumn({
   onUpdateProfile,
 }: ProfileColumnProps) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const bioTextareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const bioViewRef = useRef<HTMLDivElement | null>(null);
+  const [bioClipped, setBioClipped] = useState(false);
+
+  useLayoutEffect(() => {
+    if (editMode) {
+      const el = bioTextareaRef.current;
+      if (!el) return;
+      el.style.height = 'auto';
+      el.style.height = `${el.scrollHeight}px`;
+      return;
+    }
+
+    const el = bioViewRef.current;
+    if (!el || forceMobile) {
+      setBioClipped(false);
+      return;
+    }
+
+    const measure = () => {
+      const clipped = el.scrollHeight > el.clientHeight + 1;
+      setBioClipped((prev) => (prev === clipped ? prev : clipped));
+    };
+
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [editMode, forceMobile, profile.name, profile.bio]);
 
   const handleFileChange = (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -60,11 +89,11 @@ export function ProfileColumn({
       className={
         forceMobile
           ? 'flex flex-col items-start'
-          : 'flex flex-col items-start lg:sticky lg:top-16 lg:w-[300px] lg:self-start xl:w-[340px]'
+          : 'flex flex-col items-start lg:sticky lg:top-16 lg:max-h-[calc(100dvh-5.5rem)] lg:w-[300px] lg:self-start xl:w-[340px]'
       }
     >
       {editMode ? (
-        <div className="relative">
+        <div className="relative shrink-0">
           <input
             ref={fileInputRef}
             type="file"
@@ -101,7 +130,7 @@ export function ProfileColumn({
           height={176}
           fetchPriority="high"
           decoding="async"
-          className={`${avatarSizeClass} rounded-full object-cover ring-1 ring-black/6`}
+          className={`${avatarSizeClass} shrink-0 rounded-full object-cover ring-1 ring-black/6`}
         />
       )}
 
@@ -111,14 +140,14 @@ export function ProfileColumn({
           value={profile.name}
           placeholder="Your name"
           onChange={(e) => onUpdateProfile?.({ name: e.target.value })}
-          className="mt-6 -mx-2 w-[calc(100%+1rem)] rounded-[10px] border-0 bg-transparent px-2 py-0.5 text-[34px] font-bold leading-[1.12] tracking-[-0.035em] text-[#111111] transition-colors placeholder:text-[#D4D4D8] hover:bg-black/[0.035] focus:bg-black/[0.035] focus:outline-none lg:mt-7 lg:text-[42px]"
+          className="mt-6 -mx-2 w-[calc(100%+1rem)] shrink-0 rounded-[10px] border-0 bg-transparent px-2 py-0.5 text-[34px] font-bold leading-[1.12] tracking-[-0.035em] text-[#111111] transition-colors placeholder:text-[#D4D4D8] hover:bg-black/[0.035] focus:bg-black/[0.035] focus:outline-none lg:mt-7 lg:text-[42px]"
         />
       ) : (
         <h1
           className={
             forceMobile
-              ? 'mt-6 text-[32px] font-bold leading-[1.12] tracking-[-0.035em] text-[#111111]'
-              : 'mt-7 text-[34px] font-bold leading-[1.12] tracking-[-0.035em] text-[#111111] lg:text-[42px]'
+              ? 'mt-6 shrink-0 text-[32px] font-bold leading-[1.12] tracking-[-0.035em] text-[#111111]'
+              : 'mt-7 shrink-0 text-[34px] font-bold leading-[1.12] tracking-[-0.035em] text-[#111111] lg:text-[42px]'
           }
         >
           {profile.name}
@@ -127,18 +156,38 @@ export function ProfileColumn({
 
       {editMode ? (
         <textarea
-          rows={3}
+          ref={bioTextareaRef}
+          rows={1}
           value={profile.bio.join('\n')}
           placeholder="Write a short bio..."
           onChange={(e) =>
             onUpdateProfile?.({ bio: e.target.value.split('\n') })
           }
-          className="mt-3 -mx-2 w-[calc(100%+1rem)] resize-none rounded-[10px] border-0 bg-transparent px-2 py-1 text-[16px] leading-[1.55] text-[#565656] transition-colors placeholder:text-[#D4D4D8] hover:bg-black/[0.035] focus:bg-black/[0.035] focus:outline-none lg:text-[17px]"
+          className="no-scrollbar overscroll-contain mt-3 -mx-2 min-h-0 w-[calc(100%+1rem)] shrink resize-none overflow-y-auto rounded-[10px] border-0 bg-transparent px-2 py-1 text-[16px] leading-[1.55] text-[#565656] transition-colors placeholder:text-[#D4D4D8] hover:bg-black/[0.035] focus:bg-black/[0.035] focus:outline-none lg:text-[17px]"
         />
       ) : (
-        <div className="mt-3.5 space-y-1.5 text-[16px] leading-[1.55] text-[#565656] lg:text-[17px]">
+        <div
+          ref={bioViewRef}
+          style={
+            bioClipped
+              ? {
+                  WebkitMaskImage:
+                    'linear-gradient(to bottom, black calc(100% - 28px), transparent 100%)',
+                  maskImage:
+                    'linear-gradient(to bottom, black calc(100% - 28px), transparent 100%)',
+                }
+              : undefined
+          }
+          className={`mt-3.5 w-full space-y-1.5 text-[16px] leading-[1.55] text-[#565656] lg:text-[17px] ${
+            forceMobile
+              ? ''
+              : 'no-scrollbar overscroll-contain min-h-0 flex-1 overflow-y-auto'
+          }`}
+        >
           {profile.bio.map((line, idx) => (
-            <p key={idx}>{line}</p>
+            <p key={idx} className="whitespace-pre-wrap">
+              {line.length > 0 ? line : '\u00A0'}
+            </p>
           ))}
         </div>
       )}

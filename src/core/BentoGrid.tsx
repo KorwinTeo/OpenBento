@@ -148,7 +148,10 @@ interface DragState {
   size: CardSize;
   startClientX: number;
   startClientY: number;
+  startScrollY: number;
+  initialGridHeight: number;
   lastClientX: number;
+  lastClientY: number;
   dx: number;
   dy: number;
   tilt: number;
@@ -229,15 +232,23 @@ function SectionBlock({
   useEffect(() => {
     if (!drag) return;
 
-    const handlePointerMove = (e: PointerEvent) => {
+    const TOP_EDGE_ZONE = 56;
+    const BOTTOM_EDGE_ZONE = 80;
+    const MAX_PX_PER_SEC = 420;
+    let rafId = 0;
+    let lastFrameTime = performance.now();
+    let scrollCarry = 0;
+
+    const updateDrag = (clientX: number, clientY: number) => {
       const current = dragRef.current;
       if (!current) return;
 
-      const dx = e.clientX - current.startClientX;
-      const dy = e.clientY - current.startClientY;
+      const dx = clientX - current.startClientX;
+      const dy =
+        clientY - current.startClientY + (window.scrollY - current.startScrollY);
       if (!current.active && Math.hypot(dx, dy) <= 4) return;
 
-      const vx = e.clientX - current.lastClientX;
+      const vx = clientX - current.lastClientX;
       const tilt = Math.max(-3, Math.min(3, current.tilt * 0.65 + vx * 0.22 * 0.35));
 
       const step = cellSize + gap;
@@ -250,9 +261,10 @@ function SectionBlock({
         cellSize,
       );
 
-      setDrag({
+      const next: DragState = {
         ...current,
-        lastClientX: e.clientX,
+        lastClientX: clientX,
+        lastClientY: clientY,
         dx,
         dy,
         tilt,
@@ -261,7 +273,58 @@ function SectionBlock({
           x: Math.max(1, Math.min(rawX, cols - span.x + 1)),
           y: Math.max(1, rawY),
         },
-      });
+      };
+      dragRef.current = next;
+      setDrag(next);
+    };
+
+    const tickAutoScroll = (now: number) => {
+      const dt = Math.min(0.05, Math.max(0, (now - lastFrameTime) / 1000));
+      lastFrameTime = now;
+      const current = dragRef.current;
+      if (current?.active) {
+        const y = current.lastClientY;
+        const vh = window.innerHeight;
+        let speedPxPerSec = 0;
+
+        if (y < TOP_EDGE_ZONE) {
+          const ratio = Math.min(1, (TOP_EDGE_ZONE - y) / TOP_EDGE_ZONE);
+          speedPxPerSec = -(ratio * ratio * MAX_PX_PER_SEC);
+        } else if (y > vh - BOTTOM_EDGE_ZONE) {
+          const ratio = Math.min(1, (y - (vh - BOTTOM_EDGE_ZONE)) / BOTTOM_EDGE_ZONE);
+          speedPxPerSec = ratio * ratio * MAX_PX_PER_SEC;
+        } else {
+          scrollCarry = 0;
+        }
+
+        if (speedPxPerSec !== 0) {
+          scrollCarry += speedPxPerSec * dt;
+          const step = scrollCarry < 0 ? Math.ceil(scrollCarry) : Math.floor(scrollCarry);
+          if (step !== 0) {
+            scrollCarry -= step;
+            const prevY = window.scrollY;
+            window.scrollBy({
+              top: step,
+              behavior: 'instant' as ScrollBehavior,
+            });
+            if (window.scrollY !== prevY) {
+              updateDrag(current.lastClientX, current.lastClientY);
+            }
+          }
+        }
+      }
+      rafId = window.requestAnimationFrame(tickAutoScroll);
+    };
+
+    const handlePointerMove = (e: PointerEvent) => {
+      updateDrag(e.clientX, e.clientY);
+    };
+
+    const handleScroll = () => {
+      const current = dragRef.current;
+      if (current?.active) {
+        updateDrag(current.lastClientX, current.lastClientY);
+      }
     };
 
     const handlePointerUp = () => {
@@ -272,11 +335,15 @@ function SectionBlock({
       setDrag(null);
     };
 
+    rafId = window.requestAnimationFrame(tickAutoScroll);
     window.addEventListener('pointermove', handlePointerMove);
+    window.addEventListener('scroll', handleScroll, { passive: true });
     window.addEventListener('pointerup', handlePointerUp);
     window.addEventListener('pointercancel', handlePointerUp);
     return () => {
+      window.cancelAnimationFrame(rafId);
       window.removeEventListener('pointermove', handlePointerMove);
+      window.removeEventListener('scroll', handleScroll);
       window.removeEventListener('pointerup', handlePointerUp);
       window.removeEventListener('pointercancel', handlePointerUp);
     };
@@ -302,7 +369,10 @@ function SectionBlock({
       size: item.size,
       startClientX: e.clientX,
       startClientY: e.clientY,
+      startScrollY: window.scrollY,
+      initialGridHeight: gridRect.height,
       lastClientX: e.clientX,
+      lastClientY: e.clientY,
       dx: 0,
       dy: 0,
       tilt: 0,
@@ -323,10 +393,14 @@ function SectionBlock({
   );
 
   const gridTemplateRows = rowHeights.map((h) => `${h}px`).join(' ');
-  const minHeight = isDragging
-    ? rowHeights.reduce((sum, h) => sum + h, 0) +
-      Math.max(0, rowHeights.length - 1) * gap
-    : undefined;
+  const minHeight =
+    isDragging && drag
+      ? Math.max(
+          drag.initialGridHeight,
+          rowHeights.reduce((sum, h) => sum + h, 0) +
+            Math.max(0, rowHeights.length - 1) * gap,
+        )
+      : undefined;
 
   return (
     <section
@@ -381,6 +455,7 @@ function SectionBlock({
             gridAutoRows: `${cellSize}px`,
             gap: `${gap}px`,
             minHeight: minHeight ? `${minHeight}px` : undefined,
+            overflowAnchor: 'none',
           }}
         >
           {/* Quiet soft-gray landing placeholder slot while dragging */}

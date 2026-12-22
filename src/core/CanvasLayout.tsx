@@ -459,32 +459,30 @@ export function CanvasLayout({ config }: CanvasLayoutProps) {
           </div>
         </div>
       ) : (
-        <div
-          className={`mx-auto max-w-[1380px] px-6 pt-12 sm:px-10 lg:px-14 lg:pt-16 ${
-            showPreviewDock ? 'pb-32' : 'pb-20'
-          }`}
-        >
+        <div className="mx-auto max-w-[1380px] px-6 pt-12 sm:px-10 lg:px-14 lg:pt-16">
           <div className="flex flex-col gap-12 lg:flex-row lg:gap-16 xl:gap-24">
             <ProfileColumn
               profile={pageData.profile}
               editMode={activeEditMode}
               onUpdateProfile={handleUpdateProfile}
             />
-            <BentoGrid
-              sections={pageData.sections}
-              editMode={activeEditMode}
-              focusItemId={focusItemId}
-              onFocusHandled={handleFocusHandled}
-              onNotify={notify}
-              onMoveItem={handleMoveItem}
-              onResizeItem={handleResizeItem}
-              onUpdateItemData={(sectionId, itemId, data) =>
-                handleUpdateWidget(sectionId, itemId, { data })
-              }
-              onDeleteItem={handleDeleteItem}
-              onUpdateSectionTitle={handleUpdateSectionTitle}
-              onRemoveSectionTitle={handleRemoveSectionTitle}
-            />
+            <div className={`min-w-0 flex-1 ${showPreviewDock ? 'pb-32' : 'pb-20'}`}>
+              <BentoGrid
+                sections={pageData.sections}
+                editMode={activeEditMode}
+                focusItemId={focusItemId}
+                onFocusHandled={handleFocusHandled}
+                onNotify={notify}
+                onMoveItem={handleMoveItem}
+                onResizeItem={handleResizeItem}
+                onUpdateItemData={(sectionId, itemId, data) =>
+                  handleUpdateWidget(sectionId, itemId, { data })
+                }
+                onDeleteItem={handleDeleteItem}
+                onUpdateSectionTitle={handleUpdateSectionTitle}
+                onRemoveSectionTitle={handleRemoveSectionTitle}
+              />
+            </div>
           </div>
         </div>
       )}
