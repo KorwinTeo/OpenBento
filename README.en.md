@@ -84,8 +84,6 @@ npm run reset -- --yes --clean-uploads  # Also clear public/uploads/
 2. Push to your Git repository — `vercel.json` builds `dist/` and `api/__bento/[route].ts` serves read-only `/__bento/*` proxy routes.
 3. Set `SITE_URL=https://your-domain.com` in Vercel Environment Variables (see [`.env.example`](./.env.example)).
 
-> **Tip**: Keep personal media and `src/data/page.data.json` in a **private repository or branch** linked to Vercel, while keeping your public fork lightweight.
-
 ### Option 2: Self-Host with Node.js (22+)
 
 ```bash
