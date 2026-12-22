@@ -7,6 +7,18 @@ import { logUpstreamError } from '../proxyFetch.ts';
 
 const AUDIO_EXTS = new Set(['.mp3', '.m4a', '.wav', '.flac', '.aac', '.oga', '.opus', '.ogg']);
 const CONVERTIBLE_IMAGE_EXTS = new Set(['.heic', '.heif', '.tif', '.tiff', '.bmp', '.dng']);
+const WEBP_TRANSCODE_EXTS = new Set([
+  '.jpg',
+  '.jpeg',
+  '.png',
+  '.bmp',
+  '.tif',
+  '.tiff',
+  '.heic',
+  '.heif',
+  '.dng',
+]);
+const APPLE_RAW_EXTS = new Set(['.heic', '.heif', '.dng']);
 const MAX_UPLOAD_BYTES = 50 * 1024 * 1024; // 50 MB
 
 const UPLOAD_MIME: Record<string, string> = {
@@ -69,17 +81,94 @@ function convertImageToJpeg(inputPath: string, outputPath: string): boolean {
   return false;
 }
 
-function persistUpload(uploadsDir: string, finalName: string, buffer: Buffer): string | null {
+function convertImageToWebp(inputPath: string, outputPath: string, ext: string): boolean {
+  let sourcePath = inputPath;
+  let tmpPng: string | null = null;
+
+  try {
+    if (process.platform === 'darwin' && APPLE_RAW_EXTS.has(ext)) {
+      const candidate = `${inputPath}.pre.png`;
+      try {
+        execFileSync('sips', ['-s', 'format', 'png', inputPath, '--out', candidate], {
+          timeout: 15_000,
+          stdio: 'ignore',
+        });
+        if (fs.existsSync(candidate) && fs.statSync(candidate).size > 0) {
+          tmpPng = candidate;
+          sourcePath = candidate;
+        }
+      } catch {
+        // Proceed with original inputPath
+      }
+    }
+
+    const attempts: Array<{ cmd: string; args: string[] }> = [
+      {
+        cmd: 'magick',
+        args: [sourcePath, '-auto-orient', '-resize', '2400x2400>', '-quality', '82', outputPath],
+      },
+      {
+        cmd: 'ffmpeg',
+        args: [
+          '-y',
+          '-i',
+          sourcePath,
+          '-vf',
+          "scale='min(2400,iw)':'min(2400,ih)':force_original_aspect_ratio=decrease",
+          '-c:v',
+          'libwebp',
+          '-quality',
+          '82',
+          '-compression_level',
+          '4',
+          outputPath,
+        ],
+      },
+      {
+        cmd: 'cwebp',
+        args: ['-q', '82', '-m', '4', sourcePath, '-o', outputPath],
+      },
+    ];
+
+    for (const { cmd, args } of attempts) {
+      try {
+        execFileSync(cmd, args, { timeout: 20_000, stdio: 'ignore' });
+        if (fs.existsSync(outputPath) && fs.statSync(outputPath).size > 0) {
+          return true;
+        }
+      } catch {
+        // Try next converter
+      }
+    }
+    return false;
+  } finally {
+    if (tmpPng) {
+      try {
+        if (fs.existsSync(tmpPng)) fs.unlinkSync(tmpPng);
+      } catch {
+        // ignore cleanup error
+      }
+    }
+  }
+}
+
+export function persistUpload(uploadsDir: string, finalName: string, buffer: Buffer): string | null {
   const ext = path.extname(finalName).toLowerCase();
 
-  if (CONVERTIBLE_IMAGE_EXTS.has(ext)) {
+  if (WEBP_TRANSCODE_EXTS.has(ext)) {
     const base = path.basename(finalName, ext);
     const tmpIn = path.join(uploadsDir, `.tmp-${process.pid}-${Date.now()}-${base}${ext}`);
+    const webpName = `${base}.webp`;
+    const outWebp = path.join(uploadsDir, webpName);
     const jpgName = `${base}.jpg`;
     const outJpg = path.join(uploadsDir, jpgName);
+
     try {
       fs.writeFileSync(tmpIn, buffer);
-      if (convertImageToJpeg(tmpIn, outJpg)) {
+      if (convertImageToWebp(tmpIn, outWebp, ext)) {
+        return webpName;
+      }
+      if (CONVERTIBLE_IMAGE_EXTS.has(ext) && convertImageToJpeg(tmpIn, outJpg)) {
         return jpgName;
       }
     } finally {
@@ -89,6 +178,7 @@ function persistUpload(uploadsDir: string, finalName: string, buffer: Buffer): s
         // ignore cleanup error
       }
     }
+
     if (UPLOAD_MIME[ext]) {
       fs.writeFileSync(path.join(uploadsDir, finalName), buffer);
       return finalName;
@@ -228,9 +318,17 @@ export function createUploadHandler(uploadsDir: string) {
               if (meta.artist) payload.artist = meta.artist;
               if (meta.cover && meta.cover.data.length > 0) {
                 const base = path.basename(finalName, ext);
-                const coverName = `${base}-cover.${meta.cover.ext}`;
-                fs.writeFileSync(path.join(uploadsDir, coverName), meta.cover.data);
-                payload.cover = `/uploads/${coverName}`;
+                const coverExt = meta.cover.ext.startsWith('.')
+                  ? meta.cover.ext
+                  : `.${meta.cover.ext}`;
+                const savedCover = persistUpload(
+                  uploadsDir,
+                  `${base}-cover${coverExt}`,
+                  meta.cover.data,
+                );
+                if (savedCover) {
+                  payload.cover = `/uploads/${savedCover}`;
+                }
               }
             } catch (err) {
               logUpstreamError('upload:audioMeta', err);

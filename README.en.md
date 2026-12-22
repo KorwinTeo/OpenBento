@@ -67,9 +67,13 @@ npm run dev
 
 Open `http://localhost:5173` and use the floating dock at the bottom to paste links, open the Widget Marketplace, switch preview modes, toggle language, or enter **Edit Mode**.
 
-### Start From a Clean Template
+### Prune Unused Uploads or Reset Template
+
+Before deploying, remove unused files left in `public/uploads/`, or reset back to a clean starter template:
 
 ```bash
+npm run prune                           # Dry-run: list unreferenced uploads
+npm run prune -- --yes                  # Delete files not referenced in page.data.json
 npm run reset -- --yes                  # Reset src/data/page.data.json only
 npm run reset -- --yes --clean-uploads  # Also clear public/uploads/
 ```
@@ -116,6 +120,7 @@ tests/                  # Zero-dependency Node unit tests
 - `npm run build` — Type-check and build production bundle
 - `npm start` — Run hardened Node.js production server
 - `npm test` — Run unit tests (`node --test tests/*.test.ts`)
+- `npm run prune -- --yes` — Remove unreferenced files in `public/uploads/`
 - `npm run reset -- --yes` — Reset to a clean starter template
 
 ---

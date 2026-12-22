@@ -9,6 +9,7 @@
     "preview": "vite preview",
     "start": "node server/prodServer.ts",
     "reset": "node scripts/reset.mjs",
+    "prune": "node scripts/prune.mjs",
     "test": "node --test tests/*.test.ts"
   },
   "dependencies": {

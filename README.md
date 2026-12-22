@@ -70,11 +70,13 @@ npm run dev
 - 点击 **编辑** 进入自由拖拽与缩放模式，悬停卡片可翻转配置背面参数
 - 所有改动都会实时保存到本地 `src/data/page.data.json`
 
-### 一键清空为干净模板
+### 一键清理冗余素材 / 重置模板
 
-如果你想彻底清空示例数据，从零开始搭建自己的主页：
+部署前可一键清理 `public/uploads/` 中不再被引用的旧图片与视频，或彻底重置为空白模板：
 
 ```bash
+npm run prune                           # 预览将被清理的未引用文件（不删除）
+npm run prune -- --yes                  # 删除未被 page.data.json 引用的文件
 npm run reset -- --yes                  # 仅重置 page.data.json
 npm run reset -- --yes --clean-uploads  # 同时清空 public/uploads/
 ```
@@ -130,6 +132,7 @@ tests/                  # 零依赖 Node 单元测试（npm test）
 | `npm run build` | 类型检查并构建生产包到 `dist/` |
 | `npm start` | 启动加固版 Node.js 生产服务 |
 | `npm test` | 运行单元测试 |
+| `npm run prune -- --yes` | 清理 `public/uploads/` 中未被 `page.data.json` 引用的冗余文件 |
 | `npm run reset -- --yes` | 重置为空白模板 |
 
 ---
