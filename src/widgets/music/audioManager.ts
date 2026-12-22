@@ -237,6 +237,10 @@ class MusicAudioManager {
 
   async toggleTrack(request: PlayRequest) {
     const el = this.ensureAudio();
+    if (this.pendingGestureCleanup) {
+      this.pendingGestureCleanup();
+      this.pendingGestureCleanup = null;
+    }
 
     if (this.state.activeKey === request.key) {
       this.currentRequest = {
@@ -246,7 +250,12 @@ class MusicAudioManager {
       };
       if (this.state.isPlaying) {
         el.pause();
-      } else if (el.getAttribute('src')) {
+      } else if (
+        el.getAttribute('src') &&
+        !el.error &&
+        !this.state.error &&
+        el.networkState !== HTMLMediaElement.NETWORK_NO_SOURCE
+      ) {
         this.setState({ error: null, isLoading: true });
         try {
           await el.play();
@@ -254,9 +263,7 @@ class MusicAudioManager {
           await this.handlePlaybackError();
         }
       } else {
-        this.currentRequest = null;
-        this.setState({ activeKey: null });
-        await this.toggleTrack(request);
+        await this.startTrack(request);
       }
       return;
     }
@@ -326,8 +333,11 @@ class MusicAudioManager {
       this.setState({ isPlaying: false, isLoading: false, error: null });
 
       if (typeof window !== 'undefined') {
-        const retryOnGesture = () => {
+        const retryOnGesture = (e?: Event) => {
           cleanup();
+          if (e?.target instanceof Element && e.target.closest('button')) {
+            return;
+          }
           if (this.state.activeKey === request.key && !this.state.isPlaying && el.getAttribute('src')) {
             void el.play().catch(() => {});
           }

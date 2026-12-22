@@ -434,13 +434,7 @@ function SectionBlock({
                 }`}
               >
                 {isInlineTitle ? (
-                  <div
-                    className={`flex h-full w-full items-center rounded-[24px] px-4 transition-colors duration-200 ${
-                      selectedId === item.id
-                        ? 'bg-black/[0.045]'
-                        : 'hover:bg-black/[0.045] focus-within:bg-black/[0.045]'
-                    }`}
-                  >
+                  <div className="flex h-full w-full items-center rounded-[24px] px-4 transition-colors duration-200 hover:bg-black/[0.045] focus-within:bg-black/[0.045]">
                     <input
                       type="text"
                       value={
@@ -454,7 +448,6 @@ function SectionBlock({
                       onPointerDown={(e) => e.stopPropagation()}
                       onClick={(e) => {
                         e.stopPropagation();
-                        onSelectItem(item.id);
                       }}
                       onChange={(e) =>
                         onUpdateItemData?.(section.id, item.id, {

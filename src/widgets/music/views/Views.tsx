@@ -183,8 +183,8 @@ function useCardPlayback(data: MusicWidgetData) {
     key: firstTrack ? getTrackKey(data, firstTrack) : mainKey,
     platform: data.platform,
     trackId: firstTrack?.id,
-    primaryUrl: firstTrack?.audioUrl ?? data.audioUrl,
-    fallbackUrl: firstTrack?.fallbackAudioUrl ?? data.fallbackAudioUrl,
+    primaryUrl: firstTrack ? firstTrack.audioUrl : data.audioUrl,
+    fallbackUrl: firstTrack ? firstTrack.fallbackAudioUrl : data.fallbackAudioUrl,
     title: firstTrack?.title ?? data.title,
     artist: firstTrack?.artist ?? data.artist,
     playMode,
@@ -465,7 +465,11 @@ export function View2x2({ data }: WidgetViewProps<MusicWidgetData>) {
             <h3 className="mt-0.5 truncate text-[16px] font-semibold tracking-[-0.02em] text-[#111111]">
               {data.title}
             </h3>
-            <p className="truncate text-[12.5px] text-[#737373]">{data.artist}</p>
+            <p className="truncate text-[12.5px] text-[#737373]">
+              {playback.isCardActive && playback.player.error
+                ? playback.player.error
+                : data.artist}
+            </p>
           </div>
 
           <PlayButton
