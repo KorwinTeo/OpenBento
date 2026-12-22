@@ -89,18 +89,18 @@ function SegmentedControl<T extends string | number>({
   options,
   value,
   onChange,
-  cols,
+  gridClass,
 }: {
   options: Array<{ value: T; label: string }>;
   value: T;
   onChange: (next: T) => void;
-  cols?: number;
+  gridClass?: string;
 }) {
-  const gridCols = cols ?? options.length;
   return (
     <div
-      className="grid gap-0.5 rounded-[11px] bg-black/[0.045] p-1"
-      style={{ gridTemplateColumns: `repeat(${gridCols}, minmax(0, 1fr))` }}
+      className={`grid gap-0.5 rounded-[11px] bg-black/[0.045] p-1 ${
+        gridClass ?? 'grid-cols-3'
+      }`}
     >
       {options.map((opt) => {
         const active = value === opt.value;
@@ -109,7 +109,7 @@ function SegmentedControl<T extends string | number>({
             key={String(opt.value)}
             type="button"
             onClick={() => onChange(opt.value)}
-            className={`cursor-pointer whitespace-nowrap rounded-[8px] px-1 py-1.5 text-[11px] font-medium transition-colors ${
+            className={`min-w-0 cursor-pointer truncate whitespace-nowrap rounded-[8px] px-1.5 py-1.5 text-[11px] font-medium transition-colors ${
               active
                 ? 'bg-white text-[#111111] shadow-[0_1px_2px_rgba(0,0,0,0.08)]'
                 : 'text-[#6B7280] hover:text-[#111111]'
@@ -304,7 +304,7 @@ export function ShelfEditor({
           }))}
           value={source}
           onChange={setSource}
-          cols={4}
+          gridClass="grid-cols-2 @[210px]:grid-cols-4"
         />
 
         <form onSubmit={handleSearchOrResolve} className="relative">
@@ -448,7 +448,7 @@ export function ShelfEditor({
                   carouselInterval: val,
                 })
               }
-              cols={4}
+              gridClass="grid-cols-4"
             />
           </EditorField>
         )}
@@ -582,7 +582,7 @@ export function ShelfEditor({
                 }))}
                 value={activeItem.kind}
                 onChange={(kind) => patchItem(activeItem.id, { kind })}
-                cols={5}
+                gridClass="grid-cols-3 @[210px]:grid-cols-5"
               />
             </EditorField>
 
@@ -594,12 +594,12 @@ export function ShelfEditor({
                 }))}
                 value={activeItem.status}
                 onChange={(status) => patchItem(activeItem.id, { status })}
-                cols={3}
+                gridClass="grid-cols-3"
               />
             </EditorField>
 
-            <div className="flex items-center justify-between rounded-[11px] bg-black/[0.035] px-3 py-2 ring-1 ring-black/[0.04]">
-              <span className="text-[12px] font-medium text-[#262626]">
+            <div className="flex flex-col gap-1.5 rounded-[11px] bg-black/[0.035] px-3 py-2 ring-1 ring-black/[0.04] @[210px]:flex-row @[210px]:items-center @[210px]:justify-between">
+              <span className="whitespace-nowrap text-[12px] font-medium text-[#262626]">
                 {isZh ? '个人评分' : 'Rating'}
               </span>
               <div className="flex items-center gap-0.5">
@@ -630,8 +630,8 @@ export function ShelfEditor({
               </div>
             </div>
 
-            <div className="grid grid-cols-3 gap-2">
-              <div className="col-span-1">
+            <div className="grid grid-cols-1 gap-2.5 @[210px]:grid-cols-3 @[210px]:gap-2">
+              <div className="@[210px]:col-span-1">
                 <EditorField label={isZh ? '年份' : 'Year'}>
                   <EditorInput
                     type="text"
@@ -646,7 +646,7 @@ export function ShelfEditor({
                   />
                 </EditorField>
               </div>
-              <div className="col-span-2">
+              <div className="@[210px]:col-span-2">
                 <EditorField label={isZh ? '副标题 / 作者' : 'Subtitle / Creator'}>
                   <EditorInput
                     type="text"
