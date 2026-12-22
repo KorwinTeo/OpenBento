@@ -1,11 +1,15 @@
-import { execFileSync } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import { promisify } from 'node:util';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { extractAudioMetadata } from './audioMetadata.ts';
 import { logUpstreamError } from '../proxyFetch.ts';
 
+const execFileAsync = promisify(execFile);
+
 const AUDIO_EXTS = new Set(['.mp3', '.m4a', '.wav', '.flac', '.aac', '.oga', '.opus', '.ogg']);
+const VIDEO_EXTS = new Set(['.mp4', '.mov', '.webm', '.m4v', '.ogg']);
 const CONVERTIBLE_IMAGE_EXTS = new Set(['.heic', '.heif', '.tif', '.tiff', '.bmp', '.dng']);
 const WEBP_TRANSCODE_EXTS = new Set([
   '.jpg',
@@ -19,7 +23,8 @@ const WEBP_TRANSCODE_EXTS = new Set([
   '.dng',
 ]);
 const APPLE_RAW_EXTS = new Set(['.heic', '.heif', '.dng']);
-const MAX_UPLOAD_BYTES = 50 * 1024 * 1024; // 50 MB
+const SMALL_MP4_BYTES = 2 * 1024 * 1024; // 2 MB
+const MAX_UPLOAD_BYTES = 100 * 1024 * 1024; // 100 MB
 
 const UPLOAD_MIME: Record<string, string> = {
   '.jpg': 'image/jpeg',
@@ -152,8 +157,90 @@ function convertImageToWebp(inputPath: string, outputPath: string, ext: string):
   }
 }
 
-export function persistUpload(uploadsDir: string, finalName: string, buffer: Buffer): string | null {
+async function convertVideoToMp4(
+  inputPath: string,
+  outputPath: string,
+  faststartOnly: boolean,
+): Promise<boolean> {
+  const args = faststartOnly
+    ? ['-y', '-i', inputPath, '-c', 'copy', '-movflags', '+faststart', outputPath]
+    : [
+        '-y',
+        '-i',
+        inputPath,
+        '-vf',
+        "scale='if(gte(iw,ih),trunc(min(1080,iw)/2)*2,-2)':'if(gte(iw,ih),-2,trunc(min(1080,ih)/2)*2)'",
+        '-c:v',
+        'libx264',
+        '-preset',
+        'medium',
+        '-crf',
+        '23',
+        '-pix_fmt',
+        'yuv420p',
+        '-c:a',
+        'aac',
+        '-b:a',
+        '128k',
+        '-movflags',
+        '+faststart',
+        outputPath,
+      ];
+
+  try {
+    await execFileAsync('ffmpeg', args, {
+      timeout: faststartOnly ? 20_000 : 120_000,
+    });
+    return fs.existsSync(outputPath) && fs.statSync(outputPath).size > 0;
+  } catch (err) {
+    logUpstreamError('upload:videoTranscode', err);
+    return false;
+  }
+}
+
+export async function persistUpload(
+  uploadsDir: string,
+  finalName: string,
+  buffer: Buffer,
+): Promise<string | null> {
   const ext = path.extname(finalName).toLowerCase();
+
+  if (VIDEO_EXTS.has(ext)) {
+    const base = path.basename(finalName, ext);
+    const tmpIn = path.join(uploadsDir, `.tmp-${process.pid}-${Date.now()}-${base}${ext}`);
+    const mp4Name = `${base}.mp4`;
+    const outMp4 = path.join(uploadsDir, mp4Name);
+    const faststartOnly = ext === '.mp4' && buffer.length <= SMALL_MP4_BYTES;
+
+    try {
+      fs.writeFileSync(tmpIn, buffer);
+      const ok = await convertVideoToMp4(tmpIn, outMp4, faststartOnly);
+      if (ok) {
+        if (
+          ext === '.mp4' &&
+          !faststartOnly &&
+          fs.statSync(outMp4).size > buffer.length
+        ) {
+          fs.unlinkSync(outMp4);
+          fs.writeFileSync(path.join(uploadsDir, finalName), buffer);
+          return finalName;
+        }
+        return mp4Name;
+      }
+    } finally {
+      try {
+        if (fs.existsSync(tmpIn)) fs.unlinkSync(tmpIn);
+      } catch {
+        // ignore cleanup error
+      }
+    }
+
+    if (UPLOAD_MIME[ext]) {
+      fs.writeFileSync(path.join(uploadsDir, finalName), buffer);
+      return finalName;
+    }
+    return null;
+  }
 
   if (WEBP_TRANSCODE_EXTS.has(ext)) {
     const base = path.basename(finalName, ext);
@@ -276,6 +363,7 @@ export function createUploadHandler(uploadsDir: string) {
     });
     req.on('end', () => {
       if (aborted) return;
+      void (async () => {
       try {
         const rawBuffer = Buffer.concat(chunks);
         fs.mkdirSync(uploadsDir, { recursive: true });
@@ -292,7 +380,7 @@ export function createUploadHandler(uploadsDir: string) {
           }
           const finalName = sanitizeUploadName(decodedName);
           const ext = path.extname(finalName).toLowerCase();
-          const savedName = persistUpload(uploadsDir, finalName, rawBuffer);
+          const savedName = await persistUpload(uploadsDir, finalName, rawBuffer);
           if (!savedName) {
             res.statusCode = 415;
             res.setHeader('Content-Type', 'application/json');
@@ -321,7 +409,7 @@ export function createUploadHandler(uploadsDir: string) {
                 const coverExt = meta.cover.ext.startsWith('.')
                   ? meta.cover.ext
                   : `.${meta.cover.ext}`;
-                const savedCover = persistUpload(
+                const savedCover = await persistUpload(
                   uploadsDir,
                   `${base}-cover${coverExt}`,
                   meta.cover.data,
@@ -353,7 +441,7 @@ export function createUploadHandler(uploadsDir: string) {
           return;
         }
         const finalName = sanitizeUploadName(parsed.filename || 'avatar.png');
-        const savedName = persistUpload(
+        const savedName = await persistUpload(
           uploadsDir,
           finalName,
           Buffer.from(match[2], 'base64'),
@@ -378,6 +466,7 @@ export function createUploadHandler(uploadsDir: string) {
           }),
         );
       }
+      })();
     });
   };
 }
