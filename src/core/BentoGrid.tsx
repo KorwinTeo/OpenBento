@@ -294,7 +294,6 @@ function SectionBlock({
     if (flippedId && flippedId !== item.id) {
       onFlipItem(null);
     }
-    onSelectItem(item.id);
     const gridRect = gridEl.getBoundingClientRect();
     const cardRect = e.currentTarget.getBoundingClientRect();
 
@@ -334,7 +333,6 @@ function SectionBlock({
       className="space-y-5"
       onPointerDown={(e) => {
         if (editMode && e.button === 0) {
-          onSelectItem(null);
           onFlipItem(null);
         }
       }}
