@@ -14,7 +14,7 @@ function QuoteMark({ large = false }: { large?: boolean }) {
       viewBox="0 0 36 28"
       fill="none"
       aria-hidden="true"
-      className={large ? 'h-8 w-10 shrink-0 text-[#111111]' : 'h-6 w-7 shrink-0 text-[#111111]'}
+      className={large ? 'h-7 w-9 shrink-0 text-[#111111]' : 'h-5 w-6 shrink-0 text-[#111111]'}
     >
       <path
         fill="currentColor"
@@ -46,8 +46,8 @@ function QuoteCardBody({
       if (height <= 0) return;
       const computed = window.getComputedStyle(textEl);
       const lineHeight =
-        parseFloat(computed.lineHeight) || (large ? 28.875 : 22.12);
-      const fittingLines = Math.max(1, Math.floor((height + 1) / lineHeight));
+        parseFloat(computed.lineHeight) || (large ? 27.65 : 21);
+      const fittingLines = Math.max(1, Math.floor((height + 2) / lineHeight));
       setMaxLines((prev) => (prev === fittingLines ? prev : fittingLines));
     };
 
@@ -61,7 +61,7 @@ function QuoteCardBody({
     <WidgetFrame
       tone="white"
       padding="none"
-      className={`flex flex-col justify-start gap-3 overflow-hidden ${
+      className={`flex flex-col justify-start gap-2.5 overflow-hidden ${
         large ? 'p-6' : 'p-5'
       }`}
     >
@@ -80,7 +80,7 @@ function QuoteCardBody({
               : undefined
           }
           className={`${fontClass} whitespace-pre-line font-normal tracking-[-0.01em] text-[#27272A] ${
-            large ? 'text-[17.5px] leading-[1.65]' : 'text-[14px] leading-[1.58]'
+            large ? 'text-[17.5px] leading-[1.58]' : 'text-[14px] leading-[1.5]'
           }`}
         >
           {data.content || '写点什么...'}
