@@ -63,7 +63,7 @@ test('extractAudioMetadata parses synthetic ID3v2.3 title, artist, and PNG cover
   };
 
   const tit2 = frame('TIT2', Buffer.concat([Buffer.from([3]), Buffer.from('Echoes', 'utf8')]));
-  const tpe1 = frame('TPE1', Buffer.concat([Buffer.from([3]), Buffer.from('Korwin', 'utf8')]));
+  const tpe1 = frame('TPE1', Buffer.concat([Buffer.from([3]), Buffer.from('OpenBento', 'utf8')]));
   const fakePng = Buffer.concat([
     Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
     Buffer.alloc(96, 0x42),
@@ -89,7 +89,7 @@ test('extractAudioMetadata parses synthetic ID3v2.3 title, artist, and PNG cover
 
   const meta = extractAudioMetadata(mp3);
   assert.equal(meta.title, 'Echoes');
-  assert.equal(meta.artist, 'Korwin');
+  assert.equal(meta.artist, 'OpenBento');
   assert.ok(meta.cover);
   assert.equal(meta.cover.ext, 'png');
   assert.equal(meta.cover.mime, 'image/png');
@@ -167,7 +167,7 @@ test('injectSeoIntoHtml injects real TDK, OG, canonical, JSON-LD, noscript and i
 
   const config = {
     profile: {
-      name: 'Korwin</script><script>alert(1)</script>',
+      name: 'OpenBento</script><script>alert(1)</script>',
       avatar: '/uploads/avatar.jpg',
       bio: ['DaVinci Colorist', 'Base in Beijing'],
     },
@@ -176,7 +176,7 @@ test('injectSeoIntoHtml injects real TDK, OG, canonical, JSON-LD, noscript and i
         items: [
           {
             widget: 'github',
-            data: { profileUrl: 'https://github.com/korwin', name: 'Korwin GitHub' },
+            data: { profileUrl: 'https://github.com/openbento', name: 'OpenBento GitHub' },
           },
           {
             widget: 'link',
@@ -191,17 +191,17 @@ test('injectSeoIntoHtml injects real TDK, OG, canonical, JSON-LD, noscript and i
     ],
   };
 
-  const once = injectSeoIntoHtml(baseHtml, config, 'https://korwin.example/');
-  const twice = injectSeoIntoHtml(once, config, 'https://korwin.example/');
+  const once = injectSeoIntoHtml(baseHtml, config, 'https://openbento.example/');
+  const twice = injectSeoIntoHtml(once, config, 'https://openbento.example/');
   assert.equal(twice, once, 'injectSeoIntoHtml should be idempotent');
 
-  assert.ok(once.includes('<link rel="canonical" href="https://korwin.example/" />'));
+  assert.ok(once.includes('<link rel="canonical" href="https://openbento.example/" />'));
   assert.ok(once.includes('property="og:type" content="profile"'));
-  assert.ok(once.includes('property="og:image" content="https://korwin.example/uploads/avatar.jpg"'));
+  assert.ok(once.includes('property="og:image" content="https://openbento.example/uploads/avatar.jpg"'));
   assert.ok(once.includes('name="twitter:card" content="summary_large_image"'));
   assert.ok(!once.includes('</script><script>alert(1)</script>'));
   assert.ok(once.includes('<noscript><main><h1>'));
-  assert.ok(once.includes('https://github.com/korwin'));
+  assert.ok(once.includes('https://github.com/openbento'));
   assert.ok(once.includes('https://example.com'));
   assert.ok(!once.includes('javascript:alert(1)'));
 
@@ -210,18 +210,18 @@ test('injectSeoIntoHtml injects real TDK, OG, canonical, JSON-LD, noscript and i
   const jsonLd = JSON.parse(jsonLdMatch[1]);
   assert.equal(jsonLd['@type'], 'ProfilePage');
   assert.equal(jsonLd.mainEntity['@type'], 'Person');
-  assert.deepEqual(jsonLd.mainEntity.sameAs, ['https://github.com/korwin']);
-  assert.equal(jsonLd.mainEntity.image, 'https://korwin.example/uploads/avatar.jpg');
+  assert.deepEqual(jsonLd.mainEntity.sameAs, ['https://github.com/openbento']);
+  assert.equal(jsonLd.mainEntity.image, 'https://openbento.example/uploads/avatar.jpg');
 });
 
 test('buildRobotsTxt and buildSitemapXml produce valid outputs', () => {
-  const robots = buildRobotsTxt('https://korwin.example/');
+  const robots = buildRobotsTxt('https://openbento.example/');
   assert.ok(robots.includes('User-agent: *'));
   assert.ok(robots.includes('Disallow: /__bento/'));
-  assert.ok(robots.includes('Sitemap: https://korwin.example/sitemap.xml'));
+  assert.ok(robots.includes('Sitemap: https://openbento.example/sitemap.xml'));
 
-  const sitemap = buildSitemapXml('https://korwin.example/', '2026-12-22');
-  assert.ok(sitemap.includes('<loc>https://korwin.example/</loc>'));
+  const sitemap = buildSitemapXml('https://openbento.example/', '2026-12-22');
+  assert.ok(sitemap.includes('<loc>https://openbento.example/</loc>'));
   assert.ok(sitemap.includes('<lastmod>2026-12-22</lastmod>'));
 });
 
