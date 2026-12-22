@@ -4,6 +4,7 @@ interface MediaSlotProps {
   src?: string;
   video?: string;
   autoPlayVideo?: boolean;
+  muted?: boolean;
   paused?: boolean;
   videoRef?: RefObject<HTMLVideoElement | null>;
   alt?: string;
@@ -15,6 +16,7 @@ export function MediaSlot({
   src,
   video,
   autoPlayVideo = false,
+  muted = true,
   paused = false,
   videoRef: externalVideoRef,
   alt = '',
@@ -32,10 +34,43 @@ export function MediaSlot({
       el.pause();
       return;
     }
-    if (autoPlayVideo) {
+    if (!autoPlayVideo) return;
+
+    let cancelled = false;
+    const cleanupGesture = () => {
+      window.removeEventListener('pointerdown', onFirstGesture);
+      window.removeEventListener('keydown', onFirstGesture);
+      window.removeEventListener('touchstart', onFirstGesture);
+    };
+    const onFirstGesture = () => {
+      cleanupGesture();
+      if (cancelled) return;
+      el.muted = false;
       void el.play().catch(() => {});
+    };
+
+    if (muted) {
+      el.muted = true;
+      void el.play().catch(() => {});
+    } else {
+      el.muted = false;
+      el.play().catch(() => {
+        if (cancelled) return;
+        // Browser blocked unmuted autoplay before user gesture:
+        // keep video playing muted and unmute on first interaction.
+        el.muted = true;
+        void el.play().catch(() => {});
+        window.addEventListener('pointerdown', onFirstGesture, { once: true });
+        window.addEventListener('keydown', onFirstGesture, { once: true });
+        window.addEventListener('touchstart', onFirstGesture, { once: true });
+      });
     }
-  }, [autoPlayVideo, video, paused, videoRef]);
+
+    return () => {
+      cancelled = true;
+      cleanupGesture();
+    };
+  }, [autoPlayVideo, video, paused, muted, videoRef]);
 
   if (video && autoPlayVideo) {
     return (
@@ -45,7 +80,7 @@ export function MediaSlot({
           src={video}
           poster={src || undefined}
           autoPlay
-          muted
+          muted={muted}
           loop
           playsInline
           preload="auto"

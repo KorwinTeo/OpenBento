@@ -70,7 +70,7 @@ export function MediaEditor({
             update(
               isVideo
                 ? { video: json.url, image: undefined }
-                : { image: json.url, video: undefined },
+                : { image: json.url, video: undefined, sound: undefined },
             );
             return;
           }
@@ -104,7 +104,7 @@ export function MediaEditor({
           URL.revokeObjectURL(blobUrlRef.current);
           blobUrlRef.current = null;
         }
-        update({ image: dataUrl, video: undefined });
+        update({ image: dataUrl, video: undefined, sound: undefined });
       }
     } finally {
       if (seq === uploadSeqRef.current) {
@@ -187,7 +187,11 @@ export function MediaEditor({
               type="button"
               aria-label="清除媒体"
               onClick={() =>
-                update({ image: DEFAULT_MEDIA_IMAGE, video: undefined })
+                update({
+                  image: DEFAULT_MEDIA_IMAGE,
+                  video: undefined,
+                  sound: undefined,
+                })
               }
               className="flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-[9px] bg-white text-[#666666] ring-1 ring-black/[0.06] transition-colors hover:text-[#111111]"
             >
@@ -209,6 +213,29 @@ export function MediaEditor({
           )}
           <span>{uploading ? '上传中...' : '上传图片 / 视频'}</span>
         </button>
+      )}
+
+      {isVideo && (
+        <div className="flex items-center justify-between rounded-[11px] bg-black/[0.035] px-3 py-2 ring-1 ring-black/[0.04]">
+          <span className="text-[12px] font-medium text-[#262626]">
+            开启声音
+          </span>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={Boolean(data.sound)}
+            onClick={() => update({ sound: !data.sound })}
+            className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full transition-colors ${
+              data.sound ? 'bg-[#111111]' : 'bg-black/[0.16]'
+            }`}
+          >
+            <span
+              className={`inline-block h-3.5 w-3.5 rounded-full bg-white shadow-sm transition-transform ${
+                data.sound ? 'translate-x-[18px]' : 'translate-x-[3px]'
+              }`}
+            />
+          </button>
+        </div>
       )}
 
       <EditorField label="左下角文字">
