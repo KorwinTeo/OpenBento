@@ -10,7 +10,7 @@ const execFileAsync = promisify(execFile);
 
 const AUDIO_EXTS = new Set(['.mp3', '.m4a', '.wav', '.flac', '.aac', '.oga', '.opus', '.ogg']);
 const FASTSTART_VIDEO_EXTS = new Set(['.mp4', '.m4v', '.mov']);
-const VIDEO_TRANSCODE_EXTS = new Set(['.mp4', '.m4v', '.mov', '.webm', '.ogg']);
+const VIDEO_TRANSCODE_EXTS = new Set(['.mp4', '.m4v', '.mov', '.webm', '.ogv']);
 const CONVERTIBLE_IMAGE_EXTS = new Set(['.heic', '.heif', '.tif', '.tiff', '.bmp', '.dng']);
 const WEBP_TRANSCODE_EXTS = new Set([
   '.jpg',
@@ -40,7 +40,8 @@ const UPLOAD_MIME: Record<string, string> = {
   '.webm': 'video/webm',
   '.mov': 'video/quicktime',
   '.m4v': 'video/x-m4v',
-  '.ogg': 'video/ogg',
+  '.ogv': 'video/ogg',
+  '.ogg': 'audio/ogg',
   '.mp3': 'audio/mpeg',
   '.m4a': 'audio/mp4',
   '.wav': 'audio/wav',
@@ -160,7 +161,7 @@ async function convertImageToWebp(
   }
 }
 
-interface VideoProbeInfo {
+export interface VideoProbeInfo {
   durationSec: number | null;
   width: number | null;
   height: number | null;
@@ -169,19 +170,7 @@ interface VideoProbeInfo {
   bitrateKbps: number | null;
 }
 
-async function probeVideoWithFfmpeg(filePath: string): Promise<VideoProbeInfo | null> {
-  let stderr = '';
-  try {
-    const result = await execFileAsync('ffmpeg', ['-i', filePath], {
-      timeout: 10_000,
-      maxBuffer: 4 * 1024 * 1024,
-    });
-    stderr = String(result.stderr ?? '');
-  } catch (err) {
-    const e = err as { stderr?: Buffer | string };
-    stderr = String(e.stderr ?? '');
-  }
-
+export function parseFfmpegProbeStderr(stderr: string): VideoProbeInfo | null {
   if (!stderr) return null;
 
   let durationSec: number | null = null;
@@ -205,7 +194,7 @@ async function probeVideoWithFfmpeg(filePath: string): Promise<VideoProbeInfo | 
   let height: number | null = null;
 
   const streamMatch = stderr.match(
-    /Stream\s+#\d+:\d+[^:]*:\s*Video:\s*([a-zA-Z0-9_]+)[^,\n]*,\s*([a-zA-Z0-9_]+)[^,\n]*,\s*(\d{2,5})x(\d{2,5})/,
+    /Stream\s+#\d+:\d+[^:]*:\s*Video:\s*([a-zA-Z0-9_]+)(?:\([^)]*\)|[^,\n])*,\s*([a-zA-Z0-9_]+)(?:\([^)]*\)|[^,\n])*,\s*(\d{2,5})x(\d{2,5})/,
   );
   if (streamMatch) {
     codec = streamMatch[1].toLowerCase();
@@ -224,7 +213,33 @@ async function probeVideoWithFfmpeg(filePath: string): Promise<VideoProbeInfo | 
     }
   }
 
+  if (
+    durationSec === null &&
+    bitrateKbps === null &&
+    codec === null &&
+    width === null &&
+    height === null
+  ) {
+    return null;
+  }
+
   return { durationSec, width, height, codec, pixFmt, bitrateKbps };
+}
+
+async function probeVideoWithFfmpeg(filePath: string): Promise<VideoProbeInfo | null> {
+  let stderr = '';
+  try {
+    const result = await execFileAsync('ffmpeg', ['-i', filePath], {
+      timeout: 10_000,
+      maxBuffer: 4 * 1024 * 1024,
+    });
+    stderr = String(result.stderr ?? '');
+  } catch (err) {
+    const e = err as { stderr?: Buffer | string };
+    stderr = String(e.stderr ?? '');
+  }
+
+  return parseFfmpegProbeStderr(stderr);
 }
 
 function needsWebTranscode(ext: string, info: VideoProbeInfo | null): boolean {
@@ -241,6 +256,12 @@ async function transcodeVideoForWeb(
   outputPath: string,
   inputInfo: VideoProbeInfo | null,
 ): Promise<boolean> {
+  const rawThreads = Number.parseInt(process.env.FFMPEG_THREADS || '', 10);
+  const threadArgs =
+    Number.isFinite(rawThreads) && rawThreads >= 1 && rawThreads <= 16
+      ? ['-threads', String(rawThreads)]
+      : [];
+
   try {
     await execFileAsync(
       'ffmpeg',
@@ -258,6 +279,9 @@ async function transcodeVideoForWeb(
         "scale='min(1920,iw)':'min(1920,ih)':force_original_aspect_ratio=decrease:flags=lanczos+accurate_rnd+full_chroma_int,scale=trunc(iw/2)*2:trunc(ih/2)*2",
         '-c:v',
         'libx264',
+        '-tag:v',
+        'avc1',
+        ...threadArgs,
         '-preset',
         'fast',
         '-crf',
@@ -387,82 +411,102 @@ async function applyVideoFaststart(
   }
 }
 
-export async function persistUpload(
+async function safeUnlink(filePath: string): Promise<void> {
+  try {
+    await fs.promises.unlink(filePath);
+  } catch {
+    // ignore cleanup error
+  }
+}
+
+export async function persistUploadFromFile(
   uploadsDir: string,
   finalName: string,
-  buffer: Buffer,
+  srcPath: string,
 ): Promise<string | null> {
   const ext = path.extname(finalName).toLowerCase();
 
   if (VIDEO_TRANSCODE_EXTS.has(ext)) {
     const base = path.basename(finalName, ext);
-    const tmpIn = path.join(uploadsDir, `.tmp-${process.pid}-${Date.now()}-${base}${ext}`);
     const mp4Name = `${base}.mp4`;
     const outMp4 = path.join(uploadsDir, mp4Name);
     const outOrig = path.join(uploadsDir, finalName);
 
-    try {
-      fs.writeFileSync(tmpIn, buffer);
-      const inputInfo = await probeVideoWithFfmpeg(tmpIn);
-      if (needsWebTranscode(ext, inputInfo)) {
-        if (await transcodeVideoForWeb(tmpIn, outMp4, inputInfo)) {
-          return mp4Name;
-        }
-        try {
-          if (fs.existsSync(outMp4)) fs.unlinkSync(outMp4);
-        } catch {
-          // ignore cleanup error
-        }
+    const inputInfo = await probeVideoWithFfmpeg(srcPath);
+    if (needsWebTranscode(ext, inputInfo)) {
+      if (await transcodeVideoForWeb(srcPath, outMp4, inputInfo)) {
+        return mp4Name;
       }
-      if (FASTSTART_VIDEO_EXTS.has(ext) && (await applyVideoFaststart(tmpIn, outOrig))) {
-        return finalName;
-      }
-    } finally {
-      try {
-        if (fs.existsSync(tmpIn)) fs.unlinkSync(tmpIn);
-      } catch {
-        // ignore cleanup error
-      }
+      await safeUnlink(outMp4);
+    }
+    if (FASTSTART_VIDEO_EXTS.has(ext) && (await applyVideoFaststart(srcPath, outOrig))) {
+      return finalName;
     }
 
-    fs.writeFileSync(outOrig, buffer);
+    await fs.promises.copyFile(srcPath, outOrig);
     return finalName;
   }
 
   if (WEBP_TRANSCODE_EXTS.has(ext)) {
     const base = path.basename(finalName, ext);
-    const tmpIn = path.join(uploadsDir, `.tmp-${process.pid}-${Date.now()}-${base}${ext}`);
     const webpName = `${base}.webp`;
     const outWebp = path.join(uploadsDir, webpName);
     const jpgName = `${base}.jpg`;
     const outJpg = path.join(uploadsDir, jpgName);
 
-    try {
-      fs.writeFileSync(tmpIn, buffer);
-      if (await convertImageToWebp(tmpIn, outWebp, ext)) {
-        return webpName;
-      }
-      if (CONVERTIBLE_IMAGE_EXTS.has(ext) && (await convertImageToJpeg(tmpIn, outJpg))) {
-        return jpgName;
-      }
-    } finally {
-      try {
-        if (fs.existsSync(tmpIn)) fs.unlinkSync(tmpIn);
-      } catch {
-        // ignore cleanup error
-      }
+    if (await convertImageToWebp(srcPath, outWebp, ext)) {
+      return webpName;
+    }
+    if (CONVERTIBLE_IMAGE_EXTS.has(ext) && (await convertImageToJpeg(srcPath, outJpg))) {
+      return jpgName;
     }
 
     if (UPLOAD_MIME[ext]) {
-      fs.writeFileSync(path.join(uploadsDir, finalName), buffer);
+      await fs.promises.copyFile(srcPath, path.join(uploadsDir, finalName));
       return finalName;
     }
     return null;
   }
 
   if (!UPLOAD_MIME[ext]) return null;
-  fs.writeFileSync(path.join(uploadsDir, finalName), buffer);
+  await fs.promises.copyFile(srcPath, path.join(uploadsDir, finalName));
   return finalName;
+}
+
+export async function persistUpload(
+  uploadsDir: string,
+  finalName: string,
+  buffer: Buffer,
+): Promise<string | null> {
+  const ext = path.extname(finalName).toLowerCase();
+  if (!VIDEO_TRANSCODE_EXTS.has(ext) && !WEBP_TRANSCODE_EXTS.has(ext)) {
+    if (!UPLOAD_MIME[ext]) return null;
+    await fs.promises.writeFile(path.join(uploadsDir, finalName), buffer);
+    return finalName;
+  }
+
+  const base = path.basename(finalName, ext);
+  const tmpIn = path.join(uploadsDir, `.tmp-${process.pid}-${Date.now()}-${base}${ext}`);
+  try {
+    await fs.promises.writeFile(tmpIn, buffer);
+    return await persistUploadFromFile(uploadsDir, finalName, tmpIn);
+  } finally {
+    await safeUnlink(tmpIn);
+  }
+}
+
+function pipeReadStream(stream: fs.ReadStream, res: ServerResponse): void {
+  stream.on('error', () => {
+    if (!res.headersSent) {
+      res.statusCode = 500;
+      res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+      res.end('Internal server error');
+      return;
+    }
+    res.end();
+  });
+  res.on('close', () => stream.destroy());
+  stream.pipe(res);
 }
 
 export function createUploadsStaticHandler(uploadsDir: string) {
@@ -490,6 +534,7 @@ export function createUploadsStaticHandler(uploadsDir: string) {
     const contentType = UPLOAD_MIME[ext] ?? 'application/octet-stream';
     const fileSize = stat.size;
     const range = req.headers.range;
+    const isHead = req.method === 'HEAD';
 
     res.setHeader('Content-Type', contentType);
     res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -501,26 +546,53 @@ export function createUploadsStaticHandler(uploadsDir: string) {
 
     if (range) {
       const match = range.match(/bytes=(\d*)-(\d*)/);
-      if (match) {
-        const start = match[1] ? Number.parseInt(match[1], 10) : 0;
-        const end = match[2] ? Number.parseInt(match[2], 10) : fileSize - 1;
-        const safeStart = Math.max(0, Math.min(start, fileSize - 1));
-        const safeEnd = Math.max(safeStart, Math.min(end, fileSize - 1));
+      if (match && (match[1] || match[2])) {
+        let start: number;
+        let end: number;
+        if (!match[1] && match[2]) {
+          // Suffix byte-range-spec: bytes=-N
+          const suffix = Number.parseInt(match[2], 10);
+          start = Math.max(0, fileSize - suffix);
+          end = fileSize - 1;
+        } else {
+          start = Number.parseInt(match[1], 10);
+          end = match[2] ? Number.parseInt(match[2], 10) : fileSize - 1;
+        }
+
+        if (
+          Number.isNaN(start) ||
+          Number.isNaN(end) ||
+          fileSize === 0 ||
+          start < 0 ||
+          start >= fileSize ||
+          end < start
+        ) {
+          res.statusCode = 416;
+          res.setHeader('Content-Range', `bytes */${fileSize}`);
+          res.end();
+          return;
+        }
+
+        const safeEnd = Math.min(end, fileSize - 1);
         res.statusCode = 206;
-        res.setHeader('Content-Range', `bytes ${safeStart}-${safeEnd}/${fileSize}`);
-        res.setHeader('Content-Length', String(safeEnd - safeStart + 1));
-        const stream = fs.createReadStream(targetPath, { start: safeStart, end: safeEnd });
-        res.on('close', () => stream.destroy());
-        stream.pipe(res);
+        res.setHeader('Content-Range', `bytes ${start}-${safeEnd}/${fileSize}`);
+        res.setHeader('Content-Length', String(safeEnd - start + 1));
+        if (isHead) {
+          res.end();
+          return;
+        }
+        pipeReadStream(fs.createReadStream(targetPath, { start, end: safeEnd }), res);
         return;
       }
     }
 
     res.statusCode = 200;
     res.setHeader('Content-Length', String(fileSize));
-    const stream = fs.createReadStream(targetPath);
-    res.on('close', () => stream.destroy());
-    stream.pipe(res);
+    if (isHead) {
+      res.end();
+      return;
+    }
+    pipeReadStream(fs.createReadStream(targetPath), res);
   };
 }
 
@@ -535,6 +607,159 @@ export function createUploadHandler(uploadsDir: string) {
 
     const contentType = String(req.headers['content-type'] || '').toLowerCase();
     const isJson = contentType.includes('application/json');
+
+    const finalizeSavedUpload = async (
+      finalName: string,
+      ext: string,
+      savedName: string | null,
+    ): Promise<void> => {
+      if (!savedName) {
+        res.statusCode = 415;
+        res.setHeader('Content-Type', 'application/json');
+        res.end(JSON.stringify({ ok: false, error: 'Unsupported file type' }));
+        return;
+      }
+
+      const payload: {
+        ok: true;
+        url: string;
+        cover?: string;
+        title?: string;
+        artist?: string;
+      } = {
+        ok: true,
+        url: `/uploads/${savedName}`,
+      };
+
+      if (VIDEO_TRANSCODE_EXTS.has(ext)) {
+        const savedExt = path.extname(savedName).toLowerCase();
+        const savedBase = path.basename(savedName, savedExt);
+        const posterName = `${savedBase}-poster.webp`;
+        const savedVideoPath = path.join(uploadsDir, savedName);
+        const posterPath = path.join(uploadsDir, posterName);
+        if (await extractVideoPoster(savedVideoPath, posterPath)) {
+          payload.cover = `/uploads/${posterName}`;
+        }
+      }
+
+      if (AUDIO_EXTS.has(ext)) {
+        try {
+          const audioBuf = await fs.promises.readFile(path.join(uploadsDir, savedName));
+          const meta = extractAudioMetadata(audioBuf);
+          if (meta.title) payload.title = meta.title;
+          if (meta.artist) payload.artist = meta.artist;
+          if (meta.cover && meta.cover.data.length > 0) {
+            const base = path.basename(finalName, ext);
+            const coverExt = meta.cover.ext.startsWith('.')
+              ? meta.cover.ext
+              : `.${meta.cover.ext}`;
+            const savedCover = await persistUpload(
+              uploadsDir,
+              `${base}-cover${coverExt}`,
+              meta.cover.data,
+            );
+            if (savedCover) {
+              payload.cover = `/uploads/${savedCover}`;
+            }
+          }
+        } catch (err) {
+          logUpstreamError('upload:audioMeta', err);
+        }
+      }
+
+      res.statusCode = 200;
+      res.setHeader('Content-Type', 'application/json');
+      res.end(JSON.stringify(payload));
+    };
+
+    if (!isJson) {
+      const headerName = req.headers['x-filename'];
+      let decodedName = 'media.bin';
+      if (headerName) {
+        try {
+          decodedName = decodeURIComponent(String(headerName));
+        } catch {
+          decodedName = String(headerName);
+        }
+      }
+      const finalName = sanitizeUploadName(decodedName);
+      const ext = path.extname(finalName).toLowerCase();
+      fs.mkdirSync(uploadsDir, { recursive: true });
+      const tmpUploadPath = path.join(
+        uploadsDir,
+        `.upload-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}${ext || '.bin'}`,
+      );
+      const ws = fs.createWriteStream(tmpUploadPath);
+      let totalBytes = 0;
+      let aborted = false;
+      let completed = false;
+
+      const abortUpload = (statusCode?: number, errorMsg?: string) => {
+        if (aborted) return;
+        aborted = true;
+        ws.destroy();
+        void safeUnlink(tmpUploadPath);
+        if (statusCode && !res.headersSent) {
+          res.statusCode = statusCode;
+          res.setHeader('Content-Type', 'application/json');
+          res.end(JSON.stringify({ ok: false, error: errorMsg }));
+        }
+      };
+
+      req.on('error', () => abortUpload());
+      req.on('close', () => {
+        if (!completed && !aborted) abortUpload();
+      });
+      ws.on('error', (err) => {
+        abortUpload(500, err instanceof Error ? err.message : 'Upload write failed');
+      });
+
+      req.on('data', (chunk: Buffer) => {
+        if (aborted) return;
+        totalBytes += chunk.length;
+        if (totalBytes > MAX_UPLOAD_BYTES) {
+          abortUpload(413, 'File too large');
+          req.destroy();
+          return;
+        }
+        if (!ws.write(chunk)) {
+          req.pause();
+          ws.once('drain', () => {
+            if (!aborted) req.resume();
+          });
+        }
+      });
+
+      req.on('end', () => {
+        if (aborted) return;
+        ws.end();
+      });
+
+      ws.on('finish', () => {
+        if (aborted) return;
+        completed = true;
+        void (async () => {
+          try {
+            const savedName = await persistUploadFromFile(uploadsDir, finalName, tmpUploadPath);
+            await finalizeSavedUpload(finalName, ext, savedName);
+          } catch (err) {
+            if (!res.headersSent) {
+              res.statusCode = 500;
+              res.setHeader('Content-Type', 'application/json');
+            }
+            res.end(
+              JSON.stringify({
+                ok: false,
+                error: err instanceof Error ? err.message : 'Upload failed',
+              }),
+            );
+          } finally {
+            await safeUnlink(tmpUploadPath);
+          }
+        })();
+      });
+      return;
+    }
 
     const chunks: Buffer[] = [];
     let totalBytes = 0;
@@ -558,23 +783,26 @@ export function createUploadHandler(uploadsDir: string) {
     req.on('end', () => {
       if (aborted) return;
       void (async () => {
-      try {
-        const rawBuffer = Buffer.concat(chunks);
-        fs.mkdirSync(uploadsDir, { recursive: true });
-
-        if (!isJson) {
-          const headerName = req.headers['x-filename'];
-          let decodedName = 'media.bin';
-          if (headerName) {
-            try {
-              decodedName = decodeURIComponent(String(headerName));
-            } catch {
-              decodedName = String(headerName);
-            }
+        try {
+          const rawBuffer = Buffer.concat(chunks);
+          fs.mkdirSync(uploadsDir, { recursive: true });
+          const parsed = JSON.parse(rawBuffer.toString('utf-8')) as {
+            filename?: string;
+            dataUrl?: string;
+          };
+          const match = parsed.dataUrl?.match(/^data:([^;]+);base64,(.+)$/);
+          if (!match) {
+            res.statusCode = 400;
+            res.setHeader('Content-Type', 'application/json');
+            res.end(JSON.stringify({ ok: false, error: 'Invalid data URL' }));
+            return;
           }
-          const finalName = sanitizeUploadName(decodedName);
-          const ext = path.extname(finalName).toLowerCase();
-          const savedName = await persistUpload(uploadsDir, finalName, rawBuffer);
+          const finalName = sanitizeUploadName(parsed.filename || 'avatar.png');
+          const savedName = await persistUpload(
+            uploadsDir,
+            finalName,
+            Buffer.from(match[2], 'base64'),
+          );
           if (!savedName) {
             res.statusCode = 415;
             res.setHeader('Content-Type', 'application/json');
@@ -582,97 +810,21 @@ export function createUploadHandler(uploadsDir: string) {
             return;
           }
 
-          const payload: {
-            ok: true;
-            url: string;
-            cover?: string;
-            title?: string;
-            artist?: string;
-          } = {
-            ok: true,
-            url: `/uploads/${savedName}`,
-          };
-
-          if (VIDEO_TRANSCODE_EXTS.has(ext)) {
-            const savedExt = path.extname(savedName).toLowerCase();
-            const savedBase = path.basename(savedName, savedExt);
-            const posterName = `${savedBase}-poster.webp`;
-            const savedVideoPath = path.join(uploadsDir, savedName);
-            const posterPath = path.join(uploadsDir, posterName);
-            if (await extractVideoPoster(savedVideoPath, posterPath)) {
-              payload.cover = `/uploads/${posterName}`;
-            }
-          }
-
-          if (AUDIO_EXTS.has(ext)) {
-            try {
-              const meta = extractAudioMetadata(rawBuffer);
-              if (meta.title) payload.title = meta.title;
-              if (meta.artist) payload.artist = meta.artist;
-              if (meta.cover && meta.cover.data.length > 0) {
-                const base = path.basename(finalName, ext);
-                const coverExt = meta.cover.ext.startsWith('.')
-                  ? meta.cover.ext
-                  : `.${meta.cover.ext}`;
-                const savedCover = await persistUpload(
-                  uploadsDir,
-                  `${base}-cover${coverExt}`,
-                  meta.cover.data,
-                );
-                if (savedCover) {
-                  payload.cover = `/uploads/${savedCover}`;
-                }
-              }
-            } catch (err) {
-              logUpstreamError('upload:audioMeta', err);
-            }
-          }
-
           res.statusCode = 200;
           res.setHeader('Content-Type', 'application/json');
-          res.end(JSON.stringify(payload));
-          return;
+          res.end(JSON.stringify({ ok: true, url: `/uploads/${savedName}` }));
+        } catch (err) {
+          if (!res.headersSent) {
+            res.statusCode = 500;
+            res.setHeader('Content-Type', 'application/json');
+          }
+          res.end(
+            JSON.stringify({
+              ok: false,
+              error: err instanceof Error ? err.message : 'Upload failed',
+            }),
+          );
         }
-
-        const parsed = JSON.parse(rawBuffer.toString('utf-8')) as {
-          filename?: string;
-          dataUrl?: string;
-        };
-        const match = parsed.dataUrl?.match(/^data:([^;]+);base64,(.+)$/);
-        if (!match) {
-          res.statusCode = 400;
-          res.setHeader('Content-Type', 'application/json');
-          res.end(JSON.stringify({ ok: false, error: 'Invalid data URL' }));
-          return;
-        }
-        const finalName = sanitizeUploadName(parsed.filename || 'avatar.png');
-        const savedName = await persistUpload(
-          uploadsDir,
-          finalName,
-          Buffer.from(match[2], 'base64'),
-        );
-        if (!savedName) {
-          res.statusCode = 415;
-          res.setHeader('Content-Type', 'application/json');
-          res.end(JSON.stringify({ ok: false, error: 'Unsupported file type' }));
-          return;
-        }
-
-        res.statusCode = 200;
-        res.setHeader('Content-Type', 'application/json');
-        res.end(JSON.stringify({ ok: true, url: `/uploads/${savedName}` }));
-      } catch (err) {
-        if (!res.headersSent) {
-          res.statusCode = 500;
-          res.setHeader('Content-Type', 'application/json');
-        }
-        res.end(
-          JSON.stringify({
-            ok: false,
-            error: err instanceof Error ? err.message : 'Upload failed',
-          }),
-        );
-      }
       })();
     });
   };

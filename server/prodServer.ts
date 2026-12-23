@@ -176,6 +176,8 @@ const server = http.createServer((req, res) => {
         return;
       }
       if (pathname === '/__bento/upload') {
+        req.setTimeout(150_000);
+        res.setTimeout(150_000);
         uploadHandler(req, res);
       } else {
         saveHandler(req, res);

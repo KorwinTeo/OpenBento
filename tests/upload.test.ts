@@ -1,10 +1,16 @@
+import http from 'node:http';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { persistUpload, sanitizeUploadName } from '../server/handlers/upload.ts';
+import {
+  createUploadsStaticHandler,
+  parseFfmpegProbeStderr,
+  persistUpload,
+  sanitizeUploadName,
+} from '../server/handlers/upload.ts';
 
 test('sanitizeUploadName removes unsafe characters and keeps extension', () => {
   const safe = sanitizeUploadName('../../我的 照片 (1).PNG');
@@ -170,6 +176,95 @@ test('persistUpload preserves web-ready 1280x720 H.264 MP4 with faststart and fu
       Number.parseFloat(durMatch[3]);
     assert.ok(outDurationSec >= 1.4, `expected full duration >= 1.4s, got ${outDurationSec}s`);
   } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('parseFfmpegProbeStderr parses HEVC, H.264, and ignores empty stderr', () => {
+  assert.equal(parseFfmpegProbeStderr(''), null);
+  assert.equal(parseFfmpegProbeStderr('no media info here'), null);
+
+  const hevcSample = `
+    Duration: 00:00:20.69, start: 0.000000, bitrate: 3262 kb/s
+    Stream #0:0[0x1](und): Video: hevc (Main) (hvc1 / 0x31637668), yuv420p(tv, bt709, progressive), 2560x1440, 3204 kb/s, 60 fps
+  `;
+  const hevcInfo = parseFfmpegProbeStderr(hevcSample);
+  assert.deepEqual(hevcInfo, {
+    durationSec: 20.69,
+    width: 2560,
+    height: 1440,
+    codec: 'hevc',
+    pixFmt: 'yuv420p',
+    bitrateKbps: 3262,
+  });
+
+  const h264Sample = `
+    Duration: 00:01:05.50, start: 0.000000, bitrate: 4800 kb/s
+    Stream #0:0(und): Video: h264 (High) (avc1 / 0x31637661), yuv420p(tv, bt709), 1920x1080 [SAR 1:1 DAR 16:9], 4672 kb/s
+  `;
+  const h264Info = parseFfmpegProbeStderr(h264Sample);
+  assert.deepEqual(h264Info, {
+    durationSec: 65.5,
+    width: 1920,
+    height: 1080,
+    codec: 'h264',
+    pixFmt: 'yuv420p',
+    bitrateKbps: 4800,
+  });
+});
+
+test('persistUpload treats .ogg as audio passthrough without video transcoding', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'bento-ogg-test-'));
+  try {
+    const fakeOgg = Buffer.from('OggS-fake-audio-content');
+    const saved = await persistUpload(tmpDir, '300-voice.ogg', fakeOgg);
+    assert.equal(saved, '300-voice.ogg');
+    assert.deepEqual(fs.readFileSync(path.join(tmpDir, saved!)), fakeOgg);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('createUploadsStaticHandler supports HEAD, suffix Range, and returns 416 for invalid Range', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'bento-static-test-'));
+  const handler = createUploadsStaticHandler(tmpDir);
+  const server = http.createServer((req, res) => {
+    handler(req, res, () => {
+      res.statusCode = 404;
+      res.end('Not found');
+    });
+  });
+
+  try {
+    const sample = Buffer.from('0123456789abcdef');
+    fs.writeFileSync(path.join(tmpDir, 'sample.mp4'), sample);
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const addr = server.address();
+    assert.ok(addr && typeof addr === 'object');
+    const baseUrl = `http://127.0.0.1:${addr.port}`;
+
+    // HEAD request
+    const headRes = await fetch(`${baseUrl}/sample.mp4`, { method: 'HEAD' });
+    assert.equal(headRes.status, 200);
+    assert.equal(headRes.headers.get('content-length'), String(sample.length));
+    assert.equal((await headRes.arrayBuffer()).byteLength, 0);
+
+    // Suffix Range: bytes=-4
+    const suffixRes = await fetch(`${baseUrl}/sample.mp4`, {
+      headers: { Range: 'bytes=-4' },
+    });
+    assert.equal(suffixRes.status, 206);
+    assert.equal(suffixRes.headers.get('content-range'), 'bytes 12-15/16');
+    assert.equal(await suffixRes.text(), 'cdef');
+
+    // Out-of-bounds Range
+    const invalidRes = await fetch(`${baseUrl}/sample.mp4`, {
+      headers: { Range: 'bytes=999-1000' },
+    });
+    assert.equal(invalidRes.status, 416);
+    assert.equal(invalidRes.headers.get('content-range'), 'bytes */16');
+  } finally {
+    server.close();
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });

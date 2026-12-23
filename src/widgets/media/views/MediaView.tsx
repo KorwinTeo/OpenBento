@@ -24,6 +24,81 @@ const CAPTION_JUSTIFY_CLASS: Record<MediaCaptionAlign, string> = {
   right: 'justify-end',
 };
 
+let scrollLockCount = 0;
+let savedBodyOverflow = '';
+
+function lockBodyScroll(): () => void {
+  if (typeof document === 'undefined') return () => {};
+  if (scrollLockCount === 0) {
+    savedBodyOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+  }
+  scrollLockCount += 1;
+  return () => {
+    scrollLockCount = Math.max(0, scrollLockCount - 1);
+    if (scrollLockCount === 0) {
+      document.body.style.overflow = savedBodyOverflow;
+    }
+  };
+}
+
+interface LightboxVideoProps {
+  src: string;
+  poster?: string;
+  controlsVisible: boolean;
+  onRevealControls: () => void;
+}
+
+function LightboxVideo({
+  src,
+  poster,
+  controlsVisible,
+  onRevealControls,
+}: LightboxVideoProps) {
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+
+  useEffect(() => {
+    const el = videoRef.current;
+    if (!el) return;
+    let cancelled = false;
+    el.play().catch(() => {
+      if (cancelled) return;
+      // Mobile / Safari blocked unmuted autoplay: fall back to muted playback
+      // and reveal controls so the user can unmute or control playback.
+      el.muted = true;
+      void el.play().catch(() => {});
+      onRevealControls();
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [src, onRevealControls]);
+
+  return (
+    <video
+      ref={videoRef}
+      src={src}
+      poster={poster}
+      controls={controlsVisible}
+      autoPlay
+      loop
+      playsInline
+      preload="auto"
+      onClick={(e) => {
+        if (!controlsVisible) {
+          onRevealControls();
+          if (e.currentTarget.paused) {
+            void e.currentTarget.play().catch(() => {});
+          }
+        }
+      }}
+      className={`max-h-[84dvh] max-w-[92vw] rounded-[18px] bg-black shadow-2xl ${
+        controlsVisible ? '' : 'cursor-pointer'
+      }`}
+    />
+  );
+}
+
 function CaptionPill({ text }: { text: string }) {
   return (
     <span className="inline-flex h-7 max-w-full items-center rounded-full bg-white/92 px-3.5 text-[12px] font-medium text-[#111111] shadow-[0_2px_8px_rgba(0,0,0,0.06)] ring-1 ring-black/[0.06] backdrop-blur-xl">
@@ -36,6 +111,7 @@ export function MediaView({ data, tone = 'white' }: WidgetViewProps<MediaWidgetD
   const { locale } = useI18n();
   const isZh = locale === 'zh';
   const [lightboxOpen, setLightboxOpen] = useState(false);
+  const [lightboxControlsVisible, setLightboxControlsVisible] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0);
   const [hovering, setHovering] = useState(false);
   const cardVideoRef = useRef<HTMLVideoElement | null>(null);
@@ -64,6 +140,7 @@ export function MediaView({ data, tone = 'white' }: WidgetViewProps<MediaWidgetD
 
   useEffect(() => {
     if (!lightboxOpen) return;
+    const unlockScroll = lockBodyScroll();
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setLightboxOpen(false);
@@ -74,7 +151,10 @@ export function MediaView({ data, tone = 'white' }: WidgetViewProps<MediaWidgetD
       }
     };
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    return () => {
+      unlockScroll();
+      window.removeEventListener('keydown', onKeyDown);
+    };
   }, [lightboxOpen, isCarousel, slideCount]);
 
   const hasMedia = Boolean(data.video || displayImage);
@@ -106,6 +186,7 @@ export function MediaView({ data, tone = 'white' }: WidgetViewProps<MediaWidgetD
     if (cardVideoRef.current) {
       cardVideoRef.current.pause();
     }
+    setLightboxControlsVisible(false);
     setLightboxOpen(true);
   };
 
@@ -272,15 +353,11 @@ export function MediaView({ data, tone = 'white' }: WidgetViewProps<MediaWidgetD
                   className="flex flex-col items-center gap-3 will-change-transform"
                 >
                   {data.video ? (
-                    <video
+                    <LightboxVideo
                       src={data.video}
                       poster={displayImage || undefined}
-                      controls
-                      autoPlay
-                      loop
-                      playsInline
-                      preload="auto"
-                      className="max-h-[84dvh] max-w-[92vw] rounded-[18px] bg-black shadow-2xl"
+                      controlsVisible={lightboxControlsVisible}
+                      onRevealControls={() => setLightboxControlsVisible(true)}
                     />
                   ) : displayImage ? (
                     <img
