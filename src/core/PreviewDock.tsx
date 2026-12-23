@@ -184,7 +184,7 @@ export function PreviewDock({
   ];
 
   return (
-    <div className="fixed bottom-6 left-1/2 z-40 flex -translate-x-1/2 flex-col items-center gap-2.5">
+    <div className="fixed bottom-6 left-1/2 z-40 flex max-w-[calc(100vw-1rem)] -translate-x-1/2 flex-col items-center gap-2.5">
       {/* Compact floating link bar triggered by the first Dock icon */}
       <AnimatePresence>
         {linkOpen && (
@@ -250,15 +250,15 @@ export function PreviewDock({
       </AnimatePresence>
 
       {/* Main Bento.me Dock (Image 3 style) */}
-      <div className="flex items-center gap-2 rounded-[16px] bg-white/95 p-2 shadow-[0_12px_36px_rgba(0,0,0,0.12)] ring-1 ring-black/8 backdrop-blur-xl">
+      <div className="flex max-w-full items-center gap-2 overflow-x-auto rounded-[16px] bg-white/95 p-2 shadow-[0_12px_36px_rgba(0,0,0,0.12)] ring-1 ring-black/8 backdrop-blur-xl">
         {/* Left: Auto-saving indicator / Copy Link / Export */}
         {!canSaveToDisk && isDirty ? (
-          <div className="flex items-center gap-1">
+          <div className="flex shrink-0 items-center gap-1">
             <button
               type="button"
               disabled={isSaving}
               onClick={onSave}
-              className="cursor-pointer rounded-[10px] bg-[#4ADE80] px-3.5 py-2 text-[12.5px] font-semibold text-[#052E16] transition-colors hover:bg-[#3BD172] disabled:opacity-60"
+              className="shrink-0 cursor-pointer whitespace-nowrap rounded-[10px] bg-[#4ADE80] px-3.5 py-2 text-[12.5px] font-semibold text-[#052E16] transition-colors hover:bg-[#3BD172] disabled:opacity-60"
             >
               {t.export}
             </button>
@@ -278,16 +278,16 @@ export function PreviewDock({
             type="button"
             disabled={isSaving}
             onClick={onCopyLink}
-            className="cursor-pointer rounded-[10px] bg-[#4ADE80] px-3.5 py-2 text-[12.5px] font-semibold text-[#052E16] transition-all hover:bg-[#3BD172] disabled:cursor-default disabled:opacity-75"
+            className="shrink-0 cursor-pointer whitespace-nowrap rounded-[10px] bg-[#4ADE80] px-3.5 py-2 text-[12.5px] font-semibold text-[#052E16] transition-all hover:bg-[#3BD172] disabled:cursor-default disabled:opacity-75"
           >
             {isSaving ? t.saving : t.copyLink}
           </button>
         )}
 
-        <span className="h-5 w-px bg-black/10" aria-hidden="true" />
+        <span className="h-5 w-px shrink-0 bg-black/10" aria-hidden="true" />
 
         {/* Middle: 5 Bento squircle quick-add buttons */}
-        <div className="flex items-center gap-1.5">
+        <div className="flex shrink-0 items-center gap-1.5">
           <button
             type="button"
             title={t.addLinkTitle}
@@ -343,10 +343,10 @@ export function PreviewDock({
           </button>
         </div>
 
-        <span className="h-5 w-px bg-black/10" aria-hidden="true" />
+        <span className="h-5 w-px shrink-0 bg-black/10" aria-hidden="true" />
 
         {/* Right: Edit toggle + Desktop / Mobile preview */}
-        <div className="flex items-center gap-1">
+        <div className="flex shrink-0 items-center gap-1">
           <button
             type="button"
             onClick={onToggleEdit}
