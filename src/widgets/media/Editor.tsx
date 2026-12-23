@@ -298,7 +298,7 @@ export function MediaEditor({
     const nextSlides = slides.filter((_, i) => i !== idx);
     if (nextSlides.length === 0) {
       update({
-        image: DEFAULT_MEDIA_IMAGE,
+        image: undefined,
         video: undefined,
         sound: undefined,
         fit: undefined,
@@ -409,7 +409,7 @@ export function MediaEditor({
                 aria-label={isZh ? '清空全部图片' : 'Clear all slides'}
                 onClick={() => {
                   update({
-                    image: DEFAULT_MEDIA_IMAGE,
+                    image: undefined,
                     video: undefined,
                     sound: undefined,
                     fit: undefined,
@@ -537,7 +537,7 @@ export function MediaEditor({
               aria-label={isZh ? '清除媒体' : 'Clear media'}
               onClick={() =>
                 update({
-                  image: DEFAULT_MEDIA_IMAGE,
+                  image: undefined,
                   video: undefined,
                   sound: undefined,
                   fit: undefined,

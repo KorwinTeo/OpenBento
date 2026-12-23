@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'framer-motion';
-import { ChevronLeft, ChevronRight, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, ImagePlus, X } from 'lucide-react';
 import {
   MediaSlot,
   WidgetFrame,
@@ -78,9 +78,32 @@ export function MediaView({ data, tone = 'white' }: WidgetViewProps<MediaWidgetD
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [lightboxOpen, isCarousel, slideCount]);
 
-  const canOpenLightbox = Boolean(!displayUrl && (data.video || displayImage));
+  const hasMedia = Boolean(
+    data.video || (displayImage && displayImage !== '/screens/media-default.svg'),
+  );
+  const canOpenLightbox = Boolean(!displayUrl && hasMedia);
   const isContain = data.fit === 'contain';
   const justifyClass = CAPTION_JUSTIFY_CLASS[data.captionAlign ?? 'left'];
+
+  if (!hasMedia) {
+    const isDark = tone === 'dark';
+    return (
+      <WidgetFrame tone={tone} padding="compact">
+        <div
+          className={`flex h-full w-full flex-col items-center justify-center gap-2 rounded-[14px] border border-dashed px-4 text-center ${
+            isDark
+              ? 'border-white/15 bg-white/[0.03] text-white/55'
+              : 'border-black/12 bg-black/[0.02] text-[#737373]'
+          }`}
+        >
+          <ImagePlus className="h-5 w-5 opacity-60" strokeWidth={1.6} />
+          <p className="text-[12px] font-medium">
+            {isZh ? '添加图片或视频' : 'Add image or video'}
+          </p>
+        </div>
+      </WidgetFrame>
+    );
+  }
 
   const handleOpenLightbox = () => {
     if (cardVideoRef.current) {

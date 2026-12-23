@@ -6,9 +6,7 @@ import { MediaEditor } from './Editor';
 
 export default defineWidget<MediaWidgetData>({
   manifest: mediaManifest,
-  defaultData: {
-    image: '/screens/media-default.svg',
-  },
+  defaultData: {},
   views: {
     '1x1': MediaView,
     '2x1': MediaView,

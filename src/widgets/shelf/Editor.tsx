@@ -1,4 +1,4 @@
-import { useRef, useState, type ChangeEvent, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
@@ -133,6 +133,76 @@ export function ShelfEditor({
     setSelectedId(item.id);
   };
 
+  useEffect(() => {
+    const raw = query.trim();
+    if (!raw) {
+      searchSeqRef.current += 1;
+      setResults([]);
+      setSearchError(null);
+      setSearching(false);
+      return;
+    }
+
+    const timer = window.setTimeout(async () => {
+      const seq = ++searchSeqRef.current;
+      setSearching(true);
+      setSearchError(null);
+
+      try {
+        const matchedUrl = extractShelfUrl(raw);
+        if (matchedUrl) {
+          const resolved = await resolveShelfUrl(matchedUrl);
+          if (seq !== searchSeqRef.current) return;
+          if (resolved) {
+            setResults([
+              {
+                id: resolved.id || makeItemId(resolved.source || 'shelf'),
+                title: resolved.title,
+                kind: resolved.kind,
+                cover: resolved.cover,
+                year: resolved.year,
+                subtitle: resolved.subtitle,
+                url: resolved.url || matchedUrl,
+                source:
+                  resolved.source && resolved.source !== 'manual'
+                    ? resolved.source
+                    : 'douban',
+              },
+            ]);
+            return;
+          }
+          setResults([]);
+          setSearchError(
+            isZh
+              ? '未能解析该链接，请搜索片名或手动添加'
+              : 'Could not resolve link. Try searching or adding manually.',
+          );
+          return;
+        }
+
+        const list = await searchShelfItems(raw, { source });
+        if (seq !== searchSeqRef.current) return;
+        setResults(list);
+        if (list.length === 0) {
+          setSearchError(
+            isZh
+              ? '未找到匹配结果，可切换来源或手动添加'
+              : 'No results found. Try another source or add manually.',
+          );
+        }
+      } catch {
+        if (seq !== searchSeqRef.current) return;
+        setSearchError(isZh ? '搜索失败，请稍后重试' : 'Search failed, please try again');
+      } finally {
+        if (seq === searchSeqRef.current) setSearching(false);
+      }
+    }, 350);
+
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [query, source, isZh]);
+
   const handleSearchOrResolve = async (e?: FormEvent) => {
     e?.preventDefault();
     const raw = query.trim();
@@ -191,6 +261,11 @@ export function ShelfEditor({
       url: r.url,
       source: r.source,
     });
+    searchSeqRef.current += 1;
+    setQuery('');
+    setResults([]);
+    setSearchError(null);
+    setSearching(false);
   };
 
   const handleAddManual = () => {
