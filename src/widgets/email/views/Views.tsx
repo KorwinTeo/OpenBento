@@ -1,34 +1,13 @@
 import { useEffect, useState } from 'react';
 import { Check, Copy } from 'lucide-react';
 import { useI18n } from '../../../i18n';
-import { WidgetFrame, type WidgetViewProps } from '../../../sdk';
+import { copyToClipboard, WidgetFrame, type WidgetViewProps } from '../../../sdk';
 import { EmailIcon } from '../EmailIcon';
 import type { EmailWidgetData } from '../types';
 
 function sanitizeEmail(raw?: string): string {
   if (!raw) return '';
   return raw.replace(/^(?:mailto|email|mail|邮箱)\s*[:：]\s*/i, '').trim();
-}
-
-async function copyToClipboard(text: string): Promise<boolean> {
-  try {
-    await navigator.clipboard.writeText(text);
-    return true;
-  } catch {
-    try {
-      const textarea = document.createElement('textarea');
-      textarea.value = text;
-      textarea.style.position = 'fixed';
-      textarea.style.opacity = '0';
-      document.body.appendChild(textarea);
-      textarea.select();
-      const ok = document.execCommand('copy');
-      document.body.removeChild(textarea);
-      return ok;
-    } catch {
-      return false;
-    }
-  }
 }
 
 function useCopyEmail(email?: string) {

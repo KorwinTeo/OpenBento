@@ -1,12 +1,13 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Check } from 'lucide-react';
-import type {
-  CardSize,
-  GridPosition,
-  PageConfig,
-  ProfileData,
-  WidgetInstance,
+import {
+  copyToClipboard,
+  type CardSize,
+  type GridPosition,
+  type PageConfig,
+  type ProfileData,
+  type WidgetInstance,
 } from '../sdk';
 import { getWidget } from '../registry/widgetRegistry';
 import { useI18n } from '../i18n';
@@ -94,12 +95,8 @@ export function CanvasLayout({ config }: CanvasLayoutProps) {
   }, []);
 
   const handleCopyLink = useCallback(async () => {
-    try {
-      await navigator.clipboard.writeText(window.location.href);
-      notify('Link copied');
-    } catch {
-      notify(window.location.href);
-    }
+    const ok = await copyToClipboard(window.location.href);
+    notify(ok ? 'Link copied' : window.location.href);
   }, [notify]);
 
   const enterEditMode = useCallback(() => {

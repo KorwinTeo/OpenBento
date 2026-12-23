@@ -2,30 +2,9 @@ import { useEffect, useState } from 'react';
 import { useI18n } from '../../../i18n';
 import { createPortal } from 'react-dom';
 import { Check, Copy, QrCode, X } from 'lucide-react';
-import { WidgetFrame, type WidgetViewProps } from '../../../sdk';
+import { copyToClipboard, WidgetFrame, type WidgetViewProps } from '../../../sdk';
 import { WeChatIcon } from '../WeChatIcon';
 import type { WeChatWidgetData } from '../types';
-
-async function copyToClipboard(text: string): Promise<boolean> {
-  try {
-    await navigator.clipboard.writeText(text);
-    return true;
-  } catch {
-    try {
-      const textarea = document.createElement('textarea');
-      textarea.value = text;
-      textarea.style.position = 'fixed';
-      textarea.style.opacity = '0';
-      document.body.appendChild(textarea);
-      textarea.select();
-      const ok = document.execCommand('copy');
-      document.body.removeChild(textarea);
-      return ok;
-    } catch {
-      return false;
-    }
-  }
-}
 
 function useCopyWeChatId(wechatId?: string) {
   const [copied, setCopied] = useState(false);

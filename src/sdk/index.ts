@@ -17,3 +17,4 @@ export {
 } from './primitives/EditorControls';
 export { extractUrlFromText } from './utils/extractUrl';
 export { uploadImageFile } from './utils/uploadFile';
+export { copyToClipboard } from './utils/clipboard';

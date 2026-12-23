@@ -319,10 +319,14 @@ function SectionBlock({
           if (step !== 0) {
             scrollCarry -= step;
             const prevY = window.scrollY;
-            window.scrollBy({
-              top: step,
-              behavior: 'instant' as ScrollBehavior,
-            });
+            try {
+              window.scrollBy({
+                top: step,
+                behavior: 'instant' as ScrollBehavior,
+              });
+            } catch {
+              window.scrollBy(0, step);
+            }
             if (window.scrollY !== prevY) {
               updateDrag(current.lastClientX, current.lastClientY);
             }
