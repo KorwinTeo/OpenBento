@@ -150,7 +150,7 @@ function getItemStyle(item: WidgetInstance, cols: number): CSSProperties {
   };
 }
 
-interface DragState {
+interface DragSession {
   itemId: string;
   size: CardSize;
   startClientX: number;
@@ -165,6 +165,18 @@ interface DragState {
   originRect: { left: number; top: number; width: number; height: number };
   active: boolean;
   targetPos: GridPosition;
+}
+
+interface ActiveDragSnapshot {
+  itemId: string;
+  size: CardSize;
+  originRect: { left: number; top: number; width: number; height: number };
+  initialGridHeight: number;
+  targetPos: GridPosition;
+}
+
+function formatFloatingTransform(s: Pick<DragSession, 'originRect' | 'dx' | 'dy' | 'tilt'>): string {
+  return `translate3d(${s.originRect.left + s.dx}px, ${s.originRect.top + s.dy}px, 0) scale(1.03) rotate(${s.tilt.toFixed(2)}deg)`;
 }
 
 interface SectionBlockProps {
@@ -203,17 +215,24 @@ function SectionBlock({
   const { cols, gap, cellSize } = useGridMetrics(gridRef, forceMobile);
   const canDrag = editMode && cols === 4;
 
-  const [drag, setDrag] = useState<DragState | null>(null);
-  const dragRef = useRef<DragState | null>(null);
-  dragRef.current = drag;
+  const [isPointerTracking, setIsPointerTracking] = useState(false);
+  const [activeDrag, setActiveDrag] = useState<ActiveDragSnapshot | null>(null);
+  const dragSessionRef = useRef<DragSession | null>(null);
+  const floatingRef = useRef<HTMLDivElement | null>(null);
 
-  const isDragging = Boolean(drag?.active);
+  const isDragging = activeDrag !== null;
+  const activeItemId = activeDrag?.itemId ?? null;
+  const activeTargetX = activeDrag?.targetPos.x ?? 0;
+  const activeTargetY = activeDrag?.targetPos.y ?? 0;
 
   const displayItems = useMemo(() => {
     if (cols === 2) return layoutForMobile(section.items);
-    if (!drag?.active) return section.items;
-    return placeItemWithCollision(section.items, drag.itemId, drag.targetPos);
-  }, [cols, section.items, drag?.active, drag?.itemId, drag?.targetPos]);
+    if (!activeItemId) return section.items;
+    return placeItemWithCollision(section.items, activeItemId, {
+      x: activeTargetX,
+      y: activeTargetY,
+    });
+  }, [cols, section.items, activeItemId, activeTargetX, activeTargetY]);
 
   const totalRows = useMemo(() => {
     const base = getSectionRowCount(displayItems);
@@ -226,11 +245,14 @@ function SectionBlock({
             ),
           )
         : base;
-    if (isDragging && drag) {
-      return Math.max(effectiveMax, drag.targetPos.y + SIZE_SPANS[drag.size].y - 1);
+    if (activeDrag) {
+      return Math.max(
+        effectiveMax,
+        activeDrag.targetPos.y + SIZE_SPANS[activeDrag.size].y - 1,
+      );
     }
     return effectiveMax;
-  }, [displayItems, cols, isDragging, drag]);
+  }, [displayItems, cols, activeDrag]);
 
   const rowHeights = useMemo(
     () =>
@@ -246,7 +268,7 @@ function SectionBlock({
   rowHeightsRef.current = rowHeights;
 
   useEffect(() => {
-    if (!drag) return;
+    if (!isPointerTracking) return;
 
     const TOP_EDGE_ZONE = 56;
     const BOTTOM_EDGE_ZONE = 80;
@@ -255,51 +277,64 @@ function SectionBlock({
     let lastFrameTime = performance.now();
     let scrollCarry = 0;
 
+    const applyFloatingTransform = (s: DragSession) => {
+      const el = floatingRef.current;
+      if (el) {
+        el.style.transform = formatFloatingTransform(s);
+      }
+    };
+
     const updateDrag = (clientX: number, clientY: number) => {
-      const current = dragRef.current;
-      if (!current) return;
+      const s = dragSessionRef.current;
+      if (!s) return;
 
-      const dx = clientX - current.startClientX;
-      const dy =
-        clientY - current.startClientY + (window.scrollY - current.startScrollY);
-      if (!current.active && Math.hypot(dx, dy) <= 4) return;
+      const dx = clientX - s.startClientX;
+      const dy = clientY - s.startClientY + (window.scrollY - s.startScrollY);
+      const wasActive = s.active;
+      if (!wasActive && Math.hypot(dx, dy) <= 4) return;
 
-      const vx = clientX - current.lastClientX;
-      const tilt = Math.max(-3, Math.min(3, current.tilt * 0.65 + vx * 0.22 * 0.35));
+      const vx = clientX - s.lastClientX;
+      s.lastClientX = clientX;
+      s.lastClientY = clientY;
+      s.dx = dx;
+      s.dy = dy;
+      s.tilt = Math.max(-3, Math.min(3, s.tilt * 0.65 + vx * 0.22 * 0.35));
+      s.active = true;
 
       const step = cellSize + gap;
-      const span = SIZE_SPANS[current.size];
-      const rawX = Math.round((current.originRect.left + dx) / step) + 1;
+      const span = SIZE_SPANS[s.size];
+      const rawX = Math.round((s.originRect.left + dx) / step) + 1;
       const rawY = yOffsetToGridRow(
-        current.originRect.top + dy + Math.min(current.originRect.height, cellSize) * 0.4,
+        s.originRect.top + dy + Math.min(s.originRect.height, cellSize) * 0.4,
         rowHeightsRef.current,
         gap,
         cellSize,
       );
+      const nextX = Math.max(1, Math.min(rawX, cols - span.x + 1));
+      const nextY = Math.max(1, rawY);
+      const cellChanged =
+        !wasActive || s.targetPos.x !== nextX || s.targetPos.y !== nextY;
 
-      const next: DragState = {
-        ...current,
-        lastClientX: clientX,
-        lastClientY: clientY,
-        dx,
-        dy,
-        tilt,
-        active: true,
-        targetPos: {
-          x: Math.max(1, Math.min(rawX, cols - span.x + 1)),
-          y: Math.max(1, rawY),
-        },
-      };
-      dragRef.current = next;
-      setDrag(next);
+      s.targetPos = { x: nextX, y: nextY };
+      applyFloatingTransform(s);
+
+      if (cellChanged) {
+        setActiveDrag({
+          itemId: s.itemId,
+          size: s.size,
+          originRect: s.originRect,
+          initialGridHeight: s.initialGridHeight,
+          targetPos: { x: nextX, y: nextY },
+        });
+      }
     };
 
     const tickAutoScroll = (now: number) => {
       const dt = Math.min(0.05, Math.max(0, (now - lastFrameTime) / 1000));
       lastFrameTime = now;
-      const current = dragRef.current;
-      if (current?.active) {
-        const y = current.lastClientY;
+      const s = dragSessionRef.current;
+      if (s?.active) {
+        const y = s.lastClientY;
         const vh = window.innerHeight;
         let speedPxPerSec = 0;
 
@@ -313,6 +348,7 @@ function SectionBlock({
           scrollCarry = 0;
         }
 
+        let scrolled = false;
         if (speedPxPerSec !== 0) {
           scrollCarry += speedPxPerSec * dt;
           const step = scrollCarry < 0 ? Math.ceil(scrollCarry) : Math.floor(scrollCarry);
@@ -328,9 +364,16 @@ function SectionBlock({
               window.scrollBy(0, step);
             }
             if (window.scrollY !== prevY) {
-              updateDrag(current.lastClientX, current.lastClientY);
+              scrolled = true;
+              updateDrag(s.lastClientX, s.lastClientY);
             }
           }
+        }
+
+        if (!scrolled && Math.abs(s.tilt) > 0.02) {
+          s.tilt *= Math.pow(0.001, dt);
+          if (Math.abs(s.tilt) <= 0.02) s.tilt = 0;
+          applyFloatingTransform(s);
         }
       }
       rafId = window.requestAnimationFrame(tickAutoScroll);
@@ -341,18 +384,20 @@ function SectionBlock({
     };
 
     const handleScroll = () => {
-      const current = dragRef.current;
-      if (current?.active) {
-        updateDrag(current.lastClientX, current.lastClientY);
+      const s = dragSessionRef.current;
+      if (s?.active) {
+        updateDrag(s.lastClientX, s.lastClientY);
       }
     };
 
     const handlePointerUp = () => {
-      const current = dragRef.current;
-      if (current?.active && onMoveItem) {
-        onMoveItem(section.id, current.itemId, current.targetPos);
+      const s = dragSessionRef.current;
+      if (s?.active && onMoveItem) {
+        onMoveItem(section.id, s.itemId, s.targetPos);
       }
-      setDrag(null);
+      dragSessionRef.current = null;
+      setActiveDrag(null);
+      setIsPointerTracking(false);
     };
 
     rafId = window.requestAnimationFrame(tickAutoScroll);
@@ -367,7 +412,7 @@ function SectionBlock({
       window.removeEventListener('pointerup', handlePointerUp);
       window.removeEventListener('pointercancel', handlePointerUp);
     };
-  }, [Boolean(drag), cellSize, gap, cols, onMoveItem, section.id]);
+  }, [isPointerTracking, cellSize, gap, cols, onMoveItem, section.id]);
 
   const handleCardPointerDown = (
     e: ReactPointerEvent<HTMLDivElement>,
@@ -384,7 +429,7 @@ function SectionBlock({
     const gridRect = gridEl.getBoundingClientRect();
     const cardRect = e.currentTarget.getBoundingClientRect();
 
-    setDrag({
+    dragSessionRef.current = {
       itemId: item.id,
       size: item.size,
       startClientX: e.clientX,
@@ -404,19 +449,20 @@ function SectionBlock({
       },
       active: false,
       targetPos: item.position ?? { x: 1, y: 1 },
-    });
+    };
+    setIsPointerTracking(true);
   };
 
   const draggedItem = useMemo(
-    () => (drag?.active ? section.items.find((i) => i.id === drag.itemId) ?? null : null),
-    [drag?.active, drag?.itemId, section.items],
+    () => (activeItemId ? section.items.find((i) => i.id === activeItemId) ?? null : null),
+    [activeItemId, section.items],
   );
 
   const gridTemplateRows = rowHeights.map((h) => `${h}px`).join(' ');
   const minHeight =
-    isDragging && drag
+    isDragging && activeDrag
       ? Math.max(
-          drag.initialGridHeight,
+          activeDrag.initialGridHeight,
           rowHeights.reduce((sum, h) => sum + h, 0) +
             Math.max(0, rowHeights.length - 1) * gap,
         )
@@ -479,21 +525,21 @@ function SectionBlock({
           }}
         >
           {/* Quiet soft-gray landing placeholder slot while dragging */}
-          {isDragging && drag && (
+          {isDragging && activeDrag && (
             <motion.div
-              layout
+              layout="position"
               transition={SPRING_LAYOUT}
               aria-hidden="true"
               className="pointer-events-none rounded-[24px] bg-black/[0.045]"
               style={{
-                gridColumn: `${drag.targetPos.x} / span ${SIZE_SPANS[drag.size].x}`,
-                gridRow: `${drag.targetPos.y} / span ${SIZE_SPANS[drag.size].y}`,
+                gridColumn: `${activeDrag.targetPos.x} / span ${SIZE_SPANS[activeDrag.size].x}`,
+                gridRow: `${activeDrag.targetPos.y} / span ${SIZE_SPANS[activeDrag.size].y}`,
               }}
             />
           )}
 
           {displayItems.map((item) => {
-            if (isDragging && drag?.itemId === item.id) return null;
+            if (isDragging && activeDrag?.itemId === item.id) return null;
 
             const widgetDef = getWidget(item.widget);
             const supportedSizes = widgetDef?.manifest.supportedSizes ?? [item.size];
@@ -506,7 +552,7 @@ function SectionBlock({
               <motion.div
                 key={item.id}
                 data-widget-id={item.id}
-                layout
+                layout="position"
                 transition={SPRING_LAYOUT}
                 style={getItemStyle(item, cols)}
                 onPointerDown={(e) => handleCardPointerDown(e, item)}
@@ -597,21 +643,25 @@ function SectionBlock({
         </div>
 
         {/* Floating dragged card layer with subtle tilt & soft Bento elevation */}
-        {isDragging && drag && draggedItem && (
-          <motion.div
-            initial={false}
-            animate={{ rotate: drag.tilt, scale: 1.03 }}
-            transition={{ type: 'spring', stiffness: 450, damping: 28 }}
-            className="pointer-events-none absolute z-30 rounded-[24px] shadow-[0_24px_48px_-12px_rgba(0,0,0,0.16),0_8px_20px_-6px_rgba(0,0,0,0.08)]"
+        {isDragging && activeDrag && draggedItem && (
+          <div
+            ref={floatingRef}
+            className="pointer-events-none absolute top-0 left-0 z-30 rounded-[24px] shadow-[0_24px_48px_-12px_rgba(0,0,0,0.16),0_8px_20px_-6px_rgba(0,0,0,0.08)] will-change-transform"
             style={{
-              left: drag.originRect.left + drag.dx,
-              top: drag.originRect.top + drag.dy,
-              width: drag.originRect.width,
-              height: drag.originRect.height,
+              width: activeDrag.originRect.width,
+              height: activeDrag.originRect.height,
+              transform: formatFloatingTransform(
+                dragSessionRef.current ?? {
+                  originRect: activeDrag.originRect,
+                  dx: 0,
+                  dy: 0,
+                  tilt: 0,
+                },
+              ),
             }}
           >
             <WidgetRenderer instance={draggedItem} onNotify={onNotify} />
-          </motion.div>
+          </div>
         )}
       </div>
     </section>

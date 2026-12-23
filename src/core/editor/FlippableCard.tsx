@@ -94,7 +94,7 @@ export function FlippableCard({
           </div>
 
           <div className="no-scrollbar min-h-0 flex-1 overflow-y-auto">
-            {back}
+            {isFlipped ? back : null}
           </div>
         </div>
       </motion.div>
