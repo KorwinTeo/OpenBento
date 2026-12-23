@@ -10,6 +10,7 @@ const execFileAsync = promisify(execFile);
 
 const AUDIO_EXTS = new Set(['.mp3', '.m4a', '.wav', '.flac', '.aac', '.oga', '.opus', '.ogg']);
 const FASTSTART_VIDEO_EXTS = new Set(['.mp4', '.m4v', '.mov']);
+const VIDEO_TRANSCODE_EXTS = new Set(['.mp4', '.m4v', '.mov', '.webm', '.ogg']);
 const CONVERTIBLE_IMAGE_EXTS = new Set(['.heic', '.heif', '.tif', '.tiff', '.bmp', '.dng']);
 const WEBP_TRANSCODE_EXTS = new Set([
   '.jpg',
@@ -159,6 +160,108 @@ async function convertImageToWebp(
   }
 }
 
+async function transcodeVideoForWeb(
+  inputPath: string,
+  outputPath: string,
+): Promise<boolean> {
+  try {
+    await execFileAsync(
+      'ffmpeg',
+      [
+        '-y',
+        '-i',
+        inputPath,
+        '-map',
+        '0:v:0',
+        '-map',
+        '0:a:0?',
+        '-vf',
+        "scale='min(1920,iw)':'min(1920,ih)':force_original_aspect_ratio=decrease:flags=lanczos+accurate_rnd+full_chroma_int,scale=trunc(iw/2)*2:trunc(ih/2)*2",
+        '-c:v',
+        'libx264',
+        '-preset',
+        'medium',
+        '-crf',
+        '23',
+        '-maxrate',
+        '4500k',
+        '-bufsize',
+        '9000k',
+        '-pix_fmt',
+        'yuv420p',
+        '-profile:v',
+        'high',
+        '-level',
+        '4.1',
+        '-c:a',
+        'aac',
+        '-b:a',
+        '128k',
+        '-ac',
+        '2',
+        '-movflags',
+        '+faststart',
+        outputPath,
+      ],
+      { timeout: 120_000 },
+    );
+    return fs.existsSync(outputPath) && fs.statSync(outputPath).size > 0;
+  } catch (err) {
+    logUpstreamError('upload:videoTranscode', err);
+    return false;
+  }
+}
+
+async function extractVideoPoster(
+  inputPath: string,
+  outputPath: string,
+): Promise<boolean> {
+  const attempts = [
+    [
+      '-y',
+      '-ss',
+      '00:00:00.2',
+      '-i',
+      inputPath,
+      '-frames:v',
+      '1',
+      '-vf',
+      "scale='min(1280,iw)':'min(1280,ih)':force_original_aspect_ratio=decrease:flags=lanczos",
+      '-c:v',
+      'libwebp',
+      '-quality',
+      '82',
+      outputPath,
+    ],
+    [
+      '-y',
+      '-i',
+      inputPath,
+      '-frames:v',
+      '1',
+      '-vf',
+      "scale='min(1280,iw)':'min(1280,ih)':force_original_aspect_ratio=decrease:flags=lanczos",
+      '-c:v',
+      'libwebp',
+      '-quality',
+      '82',
+      outputPath,
+    ],
+  ];
+
+  for (const args of attempts) {
+    try {
+      await execFileAsync('ffmpeg', args, { timeout: 20_000 });
+      if (fs.existsSync(outputPath) && fs.statSync(outputPath).size > 0) {
+        return true;
+      }
+    } catch (err) {
+      logUpstreamError('upload:videoPoster', err);
+    }
+  }
+  return false;
+}
+
 async function applyVideoFaststart(
   inputPath: string,
   outputPath: string,
@@ -183,14 +286,19 @@ export async function persistUpload(
 ): Promise<string | null> {
   const ext = path.extname(finalName).toLowerCase();
 
-  if (FASTSTART_VIDEO_EXTS.has(ext)) {
+  if (VIDEO_TRANSCODE_EXTS.has(ext)) {
     const base = path.basename(finalName, ext);
     const tmpIn = path.join(uploadsDir, `.tmp-${process.pid}-${Date.now()}-${base}${ext}`);
-    const outPath = path.join(uploadsDir, finalName);
+    const mp4Name = `${base}.mp4`;
+    const outMp4 = path.join(uploadsDir, mp4Name);
+    const outOrig = path.join(uploadsDir, finalName);
 
     try {
       fs.writeFileSync(tmpIn, buffer);
-      if (await applyVideoFaststart(tmpIn, outPath)) {
+      if (await transcodeVideoForWeb(tmpIn, outMp4)) {
+        return mp4Name;
+      }
+      if (FASTSTART_VIDEO_EXTS.has(ext) && (await applyVideoFaststart(tmpIn, outOrig))) {
         return finalName;
       }
     } finally {
@@ -201,7 +309,7 @@ export async function persistUpload(
       }
     }
 
-    fs.writeFileSync(outPath, buffer);
+    fs.writeFileSync(outOrig, buffer);
     return finalName;
   }
 
@@ -285,14 +393,18 @@ export function createUploadsStaticHandler(uploadsDir: string) {
         res.statusCode = 206;
         res.setHeader('Content-Range', `bytes ${safeStart}-${safeEnd}/${fileSize}`);
         res.setHeader('Content-Length', String(safeEnd - safeStart + 1));
-        fs.createReadStream(targetPath, { start: safeStart, end: safeEnd }).pipe(res);
+        const stream = fs.createReadStream(targetPath, { start: safeStart, end: safeEnd });
+        res.on('close', () => stream.destroy());
+        stream.pipe(res);
         return;
       }
     }
 
     res.statusCode = 200;
     res.setHeader('Content-Length', String(fileSize));
-    fs.createReadStream(targetPath).pipe(res);
+    const stream = fs.createReadStream(targetPath);
+    res.on('close', () => stream.destroy());
+    stream.pipe(res);
   };
 }
 
@@ -364,6 +476,17 @@ export function createUploadHandler(uploadsDir: string) {
             ok: true,
             url: `/uploads/${savedName}`,
           };
+
+          if (VIDEO_TRANSCODE_EXTS.has(ext)) {
+            const savedExt = path.extname(savedName).toLowerCase();
+            const savedBase = path.basename(savedName, savedExt);
+            const posterName = `${savedBase}-poster.webp`;
+            const savedVideoPath = path.join(uploadsDir, savedName);
+            const posterPath = path.join(uploadsDir, posterName);
+            if (await extractVideoPoster(savedVideoPath, posterPath)) {
+              payload.cover = `/uploads/${posterName}`;
+            }
+          }
 
           if (AUDIO_EXTS.has(ext)) {
             try {

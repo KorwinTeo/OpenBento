@@ -39,12 +39,32 @@ export function MediaSlot({
   const isContain = fit === 'contain';
   const internalVideoRef = useRef<HTMLVideoElement | null>(null);
   const videoRef = externalVideoRef ?? internalVideoRef;
+  const containerRef = useRef<HTMLDivElement | null>(null);
   const [hovering, setHovering] = useState(false);
+  const [inView, setInView] = useState(true);
+
+  useEffect(() => {
+    if (!video || !autoPlayVideo) return;
+    if (typeof IntersectionObserver === 'undefined') {
+      setInView(true);
+      return;
+    }
+    const node = containerRef.current;
+    if (!node) return;
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        setInView(entry.isIntersecting);
+      },
+      { rootMargin: '120px 0px', threshold: 0.05 },
+    );
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [video, autoPlayVideo]);
 
   useEffect(() => {
     const el = videoRef.current;
     if (!video || !el) return;
-    if (paused) {
+    if (paused || !inView) {
       el.pause();
       return;
     }
@@ -84,11 +104,12 @@ export function MediaSlot({
       cancelled = true;
       cleanupGesture();
     };
-  }, [autoPlayVideo, video, paused, muted, videoRef]);
+  }, [autoPlayVideo, video, paused, inView, muted, videoRef]);
 
   if (video && autoPlayVideo) {
     return (
       <div
+        ref={containerRef}
         className={`relative overflow-hidden rounded-[inherit] ${
           isContain
             ? 'flex items-center justify-center bg-[#F5F5F4] p-3.5'
@@ -103,11 +124,11 @@ export function MediaSlot({
           muted={muted}
           loop
           playsInline
-          preload="auto"
+          preload="metadata"
           className={
             isContain
-              ? `max-h-full max-w-full rounded-[10px] object-contain shadow-[0_4px_16px_rgba(0,0,0,0.08)] ring-1 ring-black/[0.06] transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-[1.02] ${imgClassName}`
-              : `h-full w-full object-cover ${positionClass} transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-[1.03] ${imgClassName}`
+              ? `max-h-full max-w-full transform-gpu rounded-[10px] object-contain shadow-[0_4px_16px_rgba(0,0,0,0.08)] ring-1 ring-black/[0.06] transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] [backface-visibility:hidden] group-hover:scale-[1.02] ${imgClassName}`
+              : `h-full w-full transform-gpu object-cover ${positionClass} transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] [backface-visibility:hidden] group-hover:scale-[1.03] ${imgClassName}`
           }
         />
       </div>

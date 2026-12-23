@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -34,6 +35,76 @@ test('persistUpload transcodes PNG to WebP, preserves SVG, and rejects unsupport
     // Unsupported executable extension should be rejected
     const exeSaved = await persistUpload(tmpDir, '102-bad.exe', Buffer.from('MZ'));
     assert.equal(exeSaved, null);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+function hasFfmpeg(): boolean {
+  try {
+    execFileSync('ffmpeg', ['-version'], { stdio: 'ignore' });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+test('persistUpload downscales 2560x1440 video to <=1920 with faststart', async (t) => {
+  if (!hasFfmpeg()) {
+    t.skip('ffmpeg not available');
+    return;
+  }
+
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'bento-video-test-'));
+  try {
+    const srcPath = path.join(tmpDir, 'input.mp4');
+    execFileSync(
+      'ffmpeg',
+      [
+        '-y',
+        '-f',
+        'lavfi',
+        '-i',
+        'color=c=blue:s=2560x1440:d=0.5',
+        '-c:v',
+        'libx264',
+        '-pix_fmt',
+        'yuv420p',
+        srcPath,
+      ],
+      { stdio: 'ignore' },
+    );
+
+    const srcBuf = fs.readFileSync(srcPath);
+    const saved = await persistUpload(tmpDir, '200-sample.mp4', srcBuf);
+    assert.equal(saved, '200-sample.mp4');
+
+    const outPath = path.join(tmpDir, saved!);
+    const outBuf = fs.readFileSync(outPath);
+
+    // Check faststart: moov atom appears before mdat atom
+    const moovIdx = outBuf.indexOf(Buffer.from('moov'));
+    const mdatIdx = outBuf.indexOf(Buffer.from('mdat'));
+    assert.ok(moovIdx > 0, 'expected moov atom in output MP4');
+    assert.ok(mdatIdx > 0, 'expected mdat atom in output MP4');
+    assert.ok(moovIdx < mdatIdx, 'expected moov atom before mdat atom (faststart)');
+
+    // Check dimensions using ffmpeg -i stderr (no ffprobe)
+    let probeOutput = '';
+    try {
+      execFileSync('ffmpeg', ['-i', outPath], { stdio: ['ignore', 'pipe', 'pipe'] });
+    } catch (err) {
+      const e = err as { stderr?: Buffer | string };
+      probeOutput = String(e.stderr ?? '');
+    }
+    const dimMatch = probeOutput.match(/Video:.*?(\d{2,5})x(\d{2,5})/);
+    assert.ok(dimMatch, `expected video dimensions in ffmpeg output: ${probeOutput}`);
+    const width = Number.parseInt(dimMatch[1], 10);
+    const height = Number.parseInt(dimMatch[2], 10);
+    assert.ok(width <= 1920, `expected width <= 1920, got ${width}`);
+    assert.ok(height <= 1920, `expected height <= 1920, got ${height}`);
+    assert.equal(width, 1920);
+    assert.equal(height, 1080);
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }

@@ -39,7 +39,6 @@ export function MediaView({ data, tone = 'white' }: WidgetViewProps<MediaWidgetD
   const [activeIndex, setActiveIndex] = useState(0);
   const [hovering, setHovering] = useState(false);
   const cardVideoRef = useRef<HTMLVideoElement | null>(null);
-  const startTimeRef = useRef(0);
 
   const slides =
     data.slides && data.slides.length > 0 ? data.slides : null;
@@ -105,10 +104,7 @@ export function MediaView({ data, tone = 'white' }: WidgetViewProps<MediaWidgetD
 
   const handleOpenLightbox = () => {
     if (cardVideoRef.current) {
-      startTimeRef.current = cardVideoRef.current.currentTime || 0;
       cardVideoRef.current.pause();
-    } else {
-      startTimeRef.current = 0;
     }
     setLightboxOpen(true);
   };
@@ -278,16 +274,12 @@ export function MediaView({ data, tone = 'white' }: WidgetViewProps<MediaWidgetD
                   {data.video ? (
                     <video
                       src={data.video}
+                      poster={displayImage || undefined}
                       controls
                       autoPlay
                       loop
                       playsInline
                       preload="auto"
-                      onLoadedMetadata={(e) => {
-                        if (startTimeRef.current > 0) {
-                          e.currentTarget.currentTime = startTimeRef.current;
-                        }
-                      }}
                       className="max-h-[84dvh] max-w-[92vw] rounded-[18px] bg-black shadow-2xl"
                     />
                   ) : displayImage ? (

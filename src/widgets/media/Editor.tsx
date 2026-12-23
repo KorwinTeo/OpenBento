@@ -54,7 +54,7 @@ function getDisplayFilename(url?: string, fallback = '已上传媒体'): string 
 async function uploadSingleFile(
   file: File,
   isZh: boolean,
-): Promise<{ url: string; isVideo: boolean } | { error: string }> {
+): Promise<{ url: string; isVideo: boolean; cover?: string } | { error: string }> {
   const isVideo = file.type.startsWith('video/');
   const isNonNativeImage = NON_NATIVE_IMAGE_EXT_RE.test(file.name);
 
@@ -69,9 +69,9 @@ async function uploadSingleFile(
         body: file,
       });
       if (res.ok) {
-        const json = (await res.json()) as { url?: string };
+        const json = (await res.json()) as { url?: string; cover?: string };
         if (json.url) {
-          return { url: json.url, isVideo };
+          return { url: json.url, isVideo, cover: json.cover };
         }
       }
     } catch {
@@ -213,7 +213,7 @@ export function MediaEditor({
         onChangeRef.current({
           ...dataRef.current,
           video: result.url,
-          image: undefined,
+          image: result.cover,
           slides: undefined,
           interval: undefined,
         });
