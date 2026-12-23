@@ -15,13 +15,18 @@
       sans-serif;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+    overflow-x: clip;
     text-rendering: optimizeLegibility;
     scroll-behavior: smooth;
   }
 
   body {
     margin: 0;
-    min-height: 100vh;
+    min-height: 100dvh;
+    overflow-x: clip;
+    -webkit-tap-highlight-color: transparent;
     background-color: var(--bento-canvas);
     color: var(--bento-ink);
   }

@@ -184,7 +184,7 @@ export function PreviewDock({
   ];
 
   return (
-    <div className="fixed bottom-6 left-1/2 z-40 flex -translate-x-1/2 flex-col items-center gap-2.5">
+    <div className="fixed bottom-[max(1.25rem,calc(env(safe-area-inset-bottom)+0.75rem))] left-1/2 z-40 flex -translate-x-1/2 flex-col items-center gap-2.5">
       {/* Compact floating link bar triggered by the first Dock icon */}
       <AnimatePresence>
         {linkOpen && (
@@ -250,7 +250,7 @@ export function PreviewDock({
       </AnimatePresence>
 
       {/* Main Bento.me Dock (Image 3 style) */}
-      <div className="flex items-center gap-2 rounded-[16px] bg-white/95 p-2 shadow-[0_12px_36px_rgba(0,0,0,0.12)] ring-1 ring-black/8 backdrop-blur-xl">
+      <div className="no-scrollbar flex max-w-[calc(100vw-1.5rem)] items-center gap-2 overflow-x-auto rounded-[16px] bg-white/95 p-2 shadow-[0_12px_36px_rgba(0,0,0,0.12)] ring-1 ring-black/8 backdrop-blur-xl">
         {/* Left: Auto-saving indicator / Copy Link / Export */}
         {!canSaveToDisk && isDirty ? (
           <div className="flex items-center gap-1">

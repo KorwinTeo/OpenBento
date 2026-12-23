@@ -2,6 +2,9 @@ import { useSyncExternalStore } from 'react';
 import { fetchTrackPreview, resolvePlayableAudio } from './fetchMusicData';
 import type { MusicPlatform, MusicPlayMode } from './types';
 
+const SILENT_WAV_DATA_URI =
+  'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
+
 export interface AudioState {
   activeKey: string | null;
   isPlaying: boolean;
@@ -35,6 +38,8 @@ class MusicAudioManager {
   private currentRequest: PlayRequest | null = null;
   private triedFallback = false;
   private autoPlayConsumed = false;
+  private audioUnlocked = false;
+  private unlocking = false;
   private pendingGestureCleanup: (() => void) | null = null;
   private registeredCards = new Map<string, PlayRequest>();
 
@@ -69,21 +74,47 @@ class MusicAudioManager {
 
   getSnapshot = (): AudioState => this.state;
 
+  private unlockForGesture(el: HTMLAudioElement) {
+    if (this.audioUnlocked || this.unlocking) return;
+    this.unlocking = true;
+    const prevMuted = el.muted;
+    el.muted = true;
+    el.src = SILENT_WAV_DATA_URI;
+    const finish = () => {
+      if (el.getAttribute('src') === SILENT_WAV_DATA_URI) {
+        el.pause();
+      }
+      el.muted = prevMuted;
+      this.unlocking = false;
+      this.audioUnlocked = true;
+    };
+    const p = el.play();
+    if (p && typeof p.then === 'function') {
+      void p.then(finish, finish);
+    } else {
+      finish();
+    }
+  }
+
   private ensureAudio(): HTMLAudioElement {
     if (this.audio) return this.audio;
     const el = new Audio();
     el.preload = 'none';
 
     el.addEventListener('play', () => {
+      if (this.unlocking) return;
       this.setState({ isPlaying: true, isLoading: false, error: null });
     });
     el.addEventListener('pause', () => {
+      if (this.unlocking) return;
       this.setState({ isPlaying: false });
     });
     el.addEventListener('waiting', () => {
+      if (this.unlocking) return;
       if (this.state.activeKey) this.setState({ isLoading: true });
     });
     el.addEventListener('canplay', () => {
+      if (this.unlocking) return;
       this.setState({ isLoading: false });
     });
     el.addEventListener('timeupdate', () => {
@@ -93,6 +124,7 @@ class MusicAudioManager {
       }
     });
     el.addEventListener('ended', () => {
+      if (this.unlocking) return;
       const req = this.currentRequest;
       const mode: MusicPlayMode = req?.playMode ?? 'once';
 
@@ -128,6 +160,7 @@ class MusicAudioManager {
       this.setState({ isPlaying: false, progress: 0 });
     });
     el.addEventListener('error', () => {
+      if (this.unlocking) return;
       void this.handlePlaybackError();
     });
 
@@ -149,6 +182,7 @@ class MusicAudioManager {
 
       if (fallback && this.state.activeKey === req.key) {
         const el = this.ensureAudio();
+        el.muted = false;
         el.src = fallback;
         try {
           await el.play();
@@ -189,7 +223,6 @@ class MusicAudioManager {
 
     let src: string | undefined;
     const shouldResolveFull =
-      import.meta.env.DEV &&
       (request.platform === 'netease' || request.platform === 'qq') &&
       Boolean(request.trackId);
 
@@ -227,6 +260,7 @@ class MusicAudioManager {
       return;
     }
 
+    el.muted = false;
     el.src = src;
     try {
       await el.play();
@@ -256,6 +290,7 @@ class MusicAudioManager {
         !this.state.error &&
         el.networkState !== HTMLMediaElement.NETWORK_NO_SOURCE
       ) {
+        this.unlockForGesture(el);
         this.setState({ error: null, isLoading: true });
         try {
           await el.play();
@@ -263,11 +298,13 @@ class MusicAudioManager {
           await this.handlePlaybackError();
         }
       } else {
+        this.unlockForGesture(el);
         await this.startTrack(request);
       }
       return;
     }
 
+    this.unlockForGesture(el);
     await this.startTrack(request);
   }
 
@@ -288,7 +325,6 @@ class MusicAudioManager {
 
     let src: string | undefined;
     const shouldResolveFull =
-      import.meta.env.DEV &&
       (request.platform === 'netease' || request.platform === 'qq') &&
       Boolean(request.trackId);
 

@@ -89,7 +89,7 @@ export function MediaSlot({
   if (video && autoPlayVideo) {
     return (
       <div
-        className={`relative overflow-hidden ${
+        className={`relative overflow-hidden rounded-[inherit] ${
           isContain
             ? 'flex items-center justify-center bg-[#F5F5F4] p-3.5'
             : 'bg-black/[0.04]'
@@ -131,7 +131,7 @@ export function MediaSlot({
     <div
       onMouseEnter={handleEnter}
       onMouseLeave={handleLeave}
-      className={`relative overflow-hidden ${
+      className={`relative overflow-hidden rounded-[inherit] ${
         isContain ? 'flex items-center justify-center bg-[#F5F5F4] p-3.5' : ''
       } ${className}`}
     >

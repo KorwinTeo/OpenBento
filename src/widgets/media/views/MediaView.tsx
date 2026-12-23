@@ -165,7 +165,7 @@ export function MediaView({ data, tone = 'white' }: WidgetViewProps<MediaWidgetD
           padding="none"
         >
           {isContain ? (
-            <div className="flex h-full w-full flex-col bg-[#F5F5F4]">
+            <div className="flex h-full w-full flex-col overflow-hidden rounded-[calc(var(--bento-radius)-1px)] bg-[#F5F5F4] [clip-path:inset(0_round_calc(var(--bento-radius)-1px))]">
               {isCarousel ? (
                 renderCarouselMedia('min-h-0 w-full flex-1')
               ) : (
@@ -189,7 +189,7 @@ export function MediaView({ data, tone = 'white' }: WidgetViewProps<MediaWidgetD
               )}
             </div>
           ) : (
-            <>
+            <div className="relative h-full w-full overflow-hidden rounded-[calc(var(--bento-radius)-1px)] [clip-path:inset(0_round_calc(var(--bento-radius)-1px))]">
               {isCarousel ? (
                 renderCarouselMedia('h-full w-full')
               ) : (
@@ -211,7 +211,7 @@ export function MediaView({ data, tone = 'white' }: WidgetViewProps<MediaWidgetD
                   <CaptionPill text={displayCaption!} />
                 </div>
               )}
-            </>
+            </div>
           )}
         </WidgetFrame>
       </div>
@@ -235,7 +235,7 @@ export function MediaView({ data, tone = 'white' }: WidgetViewProps<MediaWidgetD
                   type="button"
                   aria-label={isZh ? '关闭预览' : 'Close preview'}
                   onClick={() => setLightboxOpen(false)}
-                  className="fixed top-5 right-5 flex h-10 w-10 cursor-pointer items-center justify-center rounded-full bg-white/15 text-white transition-colors hover:bg-white/25"
+                  className="fixed top-[max(1.25rem,env(safe-area-inset-top))] right-[max(1.25rem,env(safe-area-inset-right))] flex h-10 w-10 cursor-pointer items-center justify-center rounded-full bg-white/15 text-white transition-colors hover:bg-white/25"
                 >
                   <X className="h-5 w-5" strokeWidth={2} />
                 </button>
@@ -249,7 +249,7 @@ export function MediaView({ data, tone = 'white' }: WidgetViewProps<MediaWidgetD
                         e.stopPropagation();
                         stepSlide(-1);
                       }}
-                      className="fixed top-1/2 left-5 flex h-11 w-11 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full bg-white/15 text-white transition-colors hover:bg-white/25"
+                      className="fixed top-1/2 left-[max(0.75rem,env(safe-area-inset-left))] flex h-11 w-11 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full bg-white/15 text-white transition-colors hover:bg-white/25"
                     >
                       <ChevronLeft className="h-6 w-6" strokeWidth={2} />
                     </button>
@@ -260,7 +260,7 @@ export function MediaView({ data, tone = 'white' }: WidgetViewProps<MediaWidgetD
                         e.stopPropagation();
                         stepSlide(1);
                       }}
-                      className="fixed top-1/2 right-5 flex h-11 w-11 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full bg-white/15 text-white transition-colors hover:bg-white/25"
+                      className="fixed top-1/2 right-[max(0.75rem,env(safe-area-inset-right))] flex h-11 w-11 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full bg-white/15 text-white transition-colors hover:bg-white/25"
                     >
                       <ChevronRight className="h-6 w-6" strokeWidth={2} />
                     </button>
@@ -288,13 +288,13 @@ export function MediaView({ data, tone = 'white' }: WidgetViewProps<MediaWidgetD
                           e.currentTarget.currentTime = startTimeRef.current;
                         }
                       }}
-                      className="max-h-[84vh] max-w-[92vw] rounded-[18px] bg-black shadow-2xl"
+                      className="max-h-[84dvh] max-w-[92vw] rounded-[18px] bg-black shadow-2xl"
                     />
                   ) : displayImage ? (
                     <img
                       src={displayImage}
                       alt={displayCaption ?? ''}
-                      className="max-h-[84vh] max-w-[92vw] rounded-[18px] object-contain shadow-2xl"
+                      className="max-h-[84dvh] max-w-[92vw] rounded-[18px] object-contain shadow-2xl"
                     />
                   ) : null}
 

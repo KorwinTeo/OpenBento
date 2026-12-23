@@ -53,7 +53,7 @@ export function WidgetFrame({
       <button
         type="button"
         onClick={onClick}
-        className={`${baseClass} cursor-pointer text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-black/15`}
+        className={`${baseClass} cursor-pointer appearance-none text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-black/15`}
       >
         {children}
       </button>

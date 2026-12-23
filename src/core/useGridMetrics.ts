@@ -21,12 +21,12 @@ export function useGridMetrics(
     if (!el) return;
 
     const update = () => {
-      const width = el.getBoundingClientRect().width;
+      const width = el.clientWidth || el.getBoundingClientRect().width;
       if (width <= 0) return;
       const isMobile = forceMobile || width < 660;
       const cols = isMobile ? 2 : 4;
-      const gap = isMobile ? 16 : width >= 760 ? 28 : 20;
-      const cellSize = Math.floor((width - gap * (cols - 1)) / cols);
+      const gap = isMobile ? (width < 360 ? 12 : 16) : width >= 760 ? 28 : 20;
+      const cellSize = Math.max(120, Math.floor((width - gap * (cols - 1)) / cols));
       setMetrics((prev) =>
         prev.cols === cols && prev.gap === gap && prev.cellSize === cellSize
           ? prev

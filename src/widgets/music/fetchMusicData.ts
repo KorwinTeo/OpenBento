@@ -57,17 +57,21 @@ export async function fetchTrackPreview(
   if (!query) return null;
 
   try {
-    if (import.meta.env.DEV) {
-      const res = await fetch(
-        `/__bento/music?preview=1&q=${encodeURIComponent(query)}`,
-      );
-      if (res.ok) {
-        const json = (await res.json()) as { audioUrl?: string | null };
-        return json.audioUrl ?? null;
-      }
-      return null;
+    const res = await fetch(
+      `/__bento/music?preview=1&q=${encodeURIComponent(query)}`,
+    );
+    if (
+      res.ok &&
+      res.headers.get('content-type')?.includes('application/json')
+    ) {
+      const json = (await res.json()) as { audioUrl?: string | null };
+      if (json.audioUrl) return json.audioUrl;
     }
+  } catch {
+    // Fall through to direct iTunes search (e.g. static-only hosts)
+  }
 
+  try {
     const res = await fetch(
       `https://itunes.apple.com/search?term=${encodeURIComponent(query)}&media=music&entity=song&limit=1`,
     );
@@ -83,8 +87,8 @@ export async function fetchTrackPreview(
 }
 
 /**
- * Resolve full-length playable URL for non-VIP NetEase / QQ tracks in local dev,
- * automatically falling back to an iTunes preview URL for VIP/restricted songs.
+ * Resolve full-length playable URL for non-VIP NetEase / QQ tracks via the
+ * /__bento/music endpoint, falling back to an iTunes preview URL when unavailable.
  */
 export async function resolvePlayableAudio({
   platform,
@@ -98,7 +102,7 @@ export async function resolvePlayableAudio({
   artist: string;
 }): Promise<string | null> {
   const query = `${title} ${artist}`.trim();
-  if (import.meta.env.DEV && platform) {
+  if (platform) {
     try {
       const params = new URLSearchParams({
         play: '1',
@@ -107,7 +111,10 @@ export async function resolvePlayableAudio({
       });
       if (trackId) params.set('id', trackId);
       const res = await fetch(`/__bento/music?${params.toString()}`);
-      if (res.ok) {
+      if (
+        res.ok &&
+        res.headers.get('content-type')?.includes('application/json')
+      ) {
         const json = (await res.json()) as { audioUrl?: string | null };
         if (json.audioUrl) return json.audioUrl;
       }
@@ -134,22 +141,22 @@ export async function fetchMusicData(
   const platform = detectMusicPlatform(parsed);
   if (!platform) return null;
 
-  if (import.meta.env.DEV) {
-    try {
-      const res = await fetch(
-        `/__bento/music?url=${encodeURIComponent(parsed.toString())}`,
-      );
-      if (res.ok) {
-        const json = (await res.json()) as {
-          ok?: boolean;
-          data?: MusicWidgetData;
-        };
-        if (json.ok && json.data) return json.data;
-      }
-    } catch {
-      return null;
+  try {
+    const res = await fetch(
+      `/__bento/music?url=${encodeURIComponent(parsed.toString())}`,
+    );
+    if (
+      res.ok &&
+      res.headers.get('content-type')?.includes('application/json')
+    ) {
+      const json = (await res.json()) as {
+        ok?: boolean;
+        data?: MusicWidgetData;
+      };
+      if (json.ok && json.data) return json.data;
     }
-    return null;
+  } catch {
+    // Fall through to static Spotify oEmbed fallback
   }
 
   // Static production fallback for Spotify links (CORS-friendly oEmbed + iTunes preview)

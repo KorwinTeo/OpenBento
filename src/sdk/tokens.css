@@ -12,6 +12,9 @@
 }
 
 .widget-surface {
+  appearance: none;
+  -webkit-appearance: none;
+  isolation: isolate;
   border-radius: var(--bento-radius);
   border: 1px solid rgba(0, 0, 0, 0.08);
   box-shadow: var(--bento-shadow-rest);
@@ -21,9 +24,11 @@
     transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-.widget-surface:hover {
-  border-color: rgba(0, 0, 0, 0.12);
-  box-shadow: var(--bento-shadow-hover);
+@media (hover: hover) and (pointer: fine) {
+  .widget-surface:hover {
+    border-color: rgba(0, 0, 0, 0.12);
+    box-shadow: var(--bento-shadow-hover);
+  }
 }
 
 .tone-white {
@@ -67,7 +72,9 @@
   border-color: rgba(255, 255, 255, 0.08);
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.14);
 }
-.tone-dark:hover {
-  border-color: rgba(255, 255, 255, 0.16);
-  box-shadow: 0 14px 28px -10px rgba(0, 0, 0, 0.34);
+@media (hover: hover) and (pointer: fine) {
+  .tone-dark:hover {
+    border-color: rgba(255, 255, 255, 0.16);
+    box-shadow: 0 14px 28px -10px rgba(0, 0, 0, 0.34);
+  }
 }

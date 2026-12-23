@@ -502,7 +502,7 @@ export function View2x2({ data }: WidgetViewProps<MusicWidgetData>) {
 
         {/* Scrollable Playlist / Album tracks OR single-track immersive cover */}
         {hasTracks ? (
-          <div className="no-scrollbar min-h-0 flex-1 space-y-0.5 overflow-y-auto pr-0.5">
+          <div className="no-scrollbar overscroll-contain min-h-0 flex-1 space-y-0.5 overflow-y-auto pr-0.5">
             {tracks.map((track, idx) => {
               const key = getTrackKey(data, track);
               const isActive = playback.player.activeKey === key;

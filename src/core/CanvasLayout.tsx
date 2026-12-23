@@ -465,7 +465,7 @@ export function CanvasLayout({ config }: CanvasLayoutProps) {
   const activeEditMode = showPreviewDock && editMode && !forceMobile;
 
   return (
-    <div className="min-h-screen bg-white">
+    <div className="min-h-dvh bg-white">
       {forceMobile ? (
         <div className="flex justify-center px-4 pt-10 pb-28">
           <div className="w-[390px] max-w-full rounded-[40px] bg-white px-5 py-9 shadow-[0_24px_64px_rgba(0,0,0,0.09)] ring-1 ring-black/8">
@@ -480,7 +480,7 @@ export function CanvasLayout({ config }: CanvasLayoutProps) {
           </div>
         </div>
       ) : (
-        <div className="mx-auto max-w-[1380px] px-6 pt-12 sm:px-10 lg:px-14 lg:pt-16">
+        <div className="mx-auto max-w-[1380px] pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] pt-[max(2.5rem,calc(env(safe-area-inset-top)+1.5rem))] sm:px-10 sm:pt-12 lg:px-14 lg:pt-16">
           <div className="flex flex-col gap-12 lg:flex-row lg:gap-16 xl:gap-24">
             <ProfileColumn
               profile={pageData.profile}
@@ -543,7 +543,9 @@ export function CanvasLayout({ config }: CanvasLayoutProps) {
             exit={{ opacity: 0, y: 8, scale: 0.96 }}
             transition={{ type: 'spring', stiffness: 420, damping: 32 }}
             className={`pointer-events-none fixed left-1/2 z-50 -translate-x-1/2 ${
-              showPreviewDock ? 'bottom-24' : 'bottom-6'
+              showPreviewDock
+                ? 'bottom-[max(6rem,calc(env(safe-area-inset-bottom)+5rem))]'
+                : 'bottom-[max(1.5rem,calc(env(safe-area-inset-bottom)+1rem))]'
             }`}
           >
             <div className="inline-flex items-center gap-2 rounded-full bg-[#111111] px-4 py-2 text-[12.5px] font-medium text-white shadow-[0_10px_28px_rgba(0,0,0,0.18)]">
