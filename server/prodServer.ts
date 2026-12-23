@@ -4,7 +4,6 @@ import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import zlib from 'node:zlib';
-import { isAnthropicBotUserAgent } from './claudeGuard.ts';
 import { createSaveHandler } from './handlers/save.ts';
 import { createUploadHandler, createUploadsStaticHandler } from './handlers/upload.ts';
 import { createRateLimiter } from './rateLimit.ts';
@@ -82,8 +81,6 @@ function applySecurityHeaders(res: http.ServerResponse): void {
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
   res.setHeader('X-Frame-Options', 'SAMEORIGIN');
   res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
-  res.setHeader('TDM-Reservation', '1');
-  res.setHeader('X-Robots-Tag', 'noai, noimageai');
 }
 
 function getClientIp(req: http.IncomingMessage): string {
@@ -141,17 +138,6 @@ const server = http.createServer((req, res) => {
     const reqUrl = new URL(req.url || '/', 'http://localhost');
     const pathname = reqUrl.pathname;
     loggedPathname = pathname;
-
-    if (
-      isAnthropicBotUserAgent(req.headers['user-agent']) &&
-      pathname !== '/robots.txt' &&
-      pathname !== '/.well-known/tdmrep.json'
-    ) {
-      res.statusCode = 403;
-      res.setHeader('Content-Type', 'text/plain; charset=utf-8');
-      res.end('Access denied for Anthropic / Claude crawlers.');
-      return;
-    }
 
     if (pathname.startsWith('/uploads/')) {
       const prevUrl = req.url;

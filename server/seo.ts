@@ -1,5 +1,4 @@
 import type { IncomingMessage } from 'node:http';
-import { ANTHROPIC_ROBOTS_LINES } from './claudeGuard.ts';
 
 export interface SeoWidgetItem {
   widget?: string;
@@ -297,12 +296,7 @@ export function injectSeoIntoHtml(
 
 export function buildRobotsTxt(rawSiteUrl?: string): string {
   const siteUrl = normalizeSiteUrl(rawSiteUrl);
-  const lines = [
-    ...ANTHROPIC_ROBOTS_LINES,
-    'User-agent: *',
-    'Allow: /',
-    'Disallow: /__bento/',
-  ];
+  const lines = ['User-agent: *', 'Allow: /', 'Disallow: /__bento/'];
   if (siteUrl) {
     lines.push('', `Sitemap: ${siteUrl}/sitemap.xml`);
   }

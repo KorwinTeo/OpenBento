@@ -1,5 +1,4 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { isAnthropicBotUserAgent } from '../../server/claudeGuard.ts';
 import { createRateLimiter } from '../../server/rateLimit.ts';
 import { BENTO_API_ROUTES } from '../../server/routes.ts';
 
@@ -20,14 +19,6 @@ function getClientIp(req: IncomingMessage): string {
 export default async function handler(req: IncomingMessage, res: ServerResponse) {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
-  res.setHeader('TDM-Reservation', '1');
-
-  if (isAnthropicBotUserAgent(req.headers['user-agent'])) {
-    res.statusCode = 403;
-    res.setHeader('Content-Type', 'text/plain; charset=utf-8');
-    res.end('Access denied for Anthropic / Claude crawlers.');
-    return;
-  }
 
   const rl = apiRateLimiter.check(getClientIp(req));
   if (!rl.allowed) {
