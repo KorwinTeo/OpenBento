@@ -160,15 +160,94 @@ async function convertImageToWebp(
   }
 }
 
+interface VideoProbeInfo {
+  durationSec: number | null;
+  width: number | null;
+  height: number | null;
+  codec: string | null;
+  pixFmt: string | null;
+  bitrateKbps: number | null;
+}
+
+async function probeVideoWithFfmpeg(filePath: string): Promise<VideoProbeInfo | null> {
+  let stderr = '';
+  try {
+    const result = await execFileAsync('ffmpeg', ['-i', filePath], {
+      timeout: 10_000,
+      maxBuffer: 4 * 1024 * 1024,
+    });
+    stderr = String(result.stderr ?? '');
+  } catch (err) {
+    const e = err as { stderr?: Buffer | string };
+    stderr = String(e.stderr ?? '');
+  }
+
+  if (!stderr) return null;
+
+  let durationSec: number | null = null;
+  const durMatch = stderr.match(/Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)/);
+  if (durMatch) {
+    durationSec =
+      Number.parseInt(durMatch[1], 10) * 3600 +
+      Number.parseInt(durMatch[2], 10) * 60 +
+      Number.parseFloat(durMatch[3]);
+  }
+
+  let bitrateKbps: number | null = null;
+  const brMatch = stderr.match(/bitrate:\s*(\d+)\s*kb\/s/);
+  if (brMatch) {
+    bitrateKbps = Number.parseInt(brMatch[1], 10);
+  }
+
+  let codec: string | null = null;
+  let pixFmt: string | null = null;
+  let width: number | null = null;
+  let height: number | null = null;
+
+  const streamMatch = stderr.match(
+    /Stream\s+#\d+:\d+[^:]*:\s*Video:\s*([a-zA-Z0-9_]+)[^,\n]*,\s*([a-zA-Z0-9_]+)[^,\n]*,\s*(\d{2,5})x(\d{2,5})/,
+  );
+  if (streamMatch) {
+    codec = streamMatch[1].toLowerCase();
+    pixFmt = streamMatch[2].toLowerCase();
+    width = Number.parseInt(streamMatch[3], 10);
+    height = Number.parseInt(streamMatch[4], 10);
+  } else {
+    const dimMatch = stderr.match(/Video:.*?(\d{2,5})x(\d{2,5})/);
+    if (dimMatch) {
+      width = Number.parseInt(dimMatch[1], 10);
+      height = Number.parseInt(dimMatch[2], 10);
+    }
+    const codecMatch = stderr.match(/Video:\s*([a-zA-Z0-9_]+)/);
+    if (codecMatch) {
+      codec = codecMatch[1].toLowerCase();
+    }
+  }
+
+  return { durationSec, width, height, codec, pixFmt, bitrateKbps };
+}
+
+function needsWebTranscode(ext: string, info: VideoProbeInfo | null): boolean {
+  if (!FASTSTART_VIDEO_EXTS.has(ext) || !info) return true;
+  if ((info.width ?? 0) > 1920 || (info.height ?? 0) > 1920) return true;
+  if (info.codec !== 'h264') return true;
+  if (info.pixFmt && !info.pixFmt.startsWith('yuv420p')) return true;
+  if ((info.bitrateKbps ?? 0) > 6000) return true;
+  return false;
+}
+
 async function transcodeVideoForWeb(
   inputPath: string,
   outputPath: string,
+  inputInfo: VideoProbeInfo | null,
 ): Promise<boolean> {
   try {
     await execFileAsync(
       'ffmpeg',
       [
         '-y',
+        '-err_detect',
+        'ignore_err',
         '-i',
         inputPath,
         '-map',
@@ -180,13 +259,13 @@ async function transcodeVideoForWeb(
         '-c:v',
         'libx264',
         '-preset',
-        'medium',
+        'fast',
         '-crf',
-        '23',
+        '24',
         '-maxrate',
-        '4500k',
+        '3500k',
         '-bufsize',
-        '9000k',
+        '7000k',
         '-pix_fmt',
         'yuv420p',
         '-profile:v',
@@ -199,15 +278,44 @@ async function transcodeVideoForWeb(
         '128k',
         '-ac',
         '2',
+        '-max_muxing_queue_size',
+        '1024',
         '-movflags',
         '+faststart',
         outputPath,
       ],
-      { timeout: 120_000 },
+      { timeout: 120_000, maxBuffer: 10 * 1024 * 1024 },
     );
-    return fs.existsSync(outputPath) && fs.statSync(outputPath).size > 0;
+    if (!fs.existsSync(outputPath) || fs.statSync(outputPath).size <= 0) {
+      return false;
+    }
+
+    if (inputInfo?.durationSec && inputInfo.durationSec > 1) {
+      const outInfo = await probeVideoWithFfmpeg(outputPath);
+      if (!outInfo?.durationSec || outInfo.durationSec < inputInfo.durationSec * 0.85) {
+        logUpstreamError(
+          'upload:videoTranscodeTruncated',
+          new Error(
+            `Output duration ${outInfo?.durationSec ?? 'unknown'}s < 85% of input ${inputInfo.durationSec}s`,
+          ),
+        );
+        try {
+          if (fs.existsSync(outputPath)) fs.unlinkSync(outputPath);
+        } catch {
+          // ignore cleanup error
+        }
+        return false;
+      }
+    }
+
+    return true;
   } catch (err) {
     logUpstreamError('upload:videoTranscode', err);
+    try {
+      if (fs.existsSync(outputPath)) fs.unlinkSync(outputPath);
+    } catch {
+      // ignore cleanup error
+    }
     return false;
   }
 }
@@ -295,8 +403,16 @@ export async function persistUpload(
 
     try {
       fs.writeFileSync(tmpIn, buffer);
-      if (await transcodeVideoForWeb(tmpIn, outMp4)) {
-        return mp4Name;
+      const inputInfo = await probeVideoWithFfmpeg(tmpIn);
+      if (needsWebTranscode(ext, inputInfo)) {
+        if (await transcodeVideoForWeb(tmpIn, outMp4, inputInfo)) {
+          return mp4Name;
+        }
+        try {
+          if (fs.existsSync(outMp4)) fs.unlinkSync(outMp4);
+        } catch {
+          // ignore cleanup error
+        }
       }
       if (FASTSTART_VIDEO_EXTS.has(ext) && (await applyVideoFaststart(tmpIn, outOrig))) {
         return finalName;

@@ -105,6 +105,70 @@ test('persistUpload downscales 2560x1440 video to <=1920 with faststart', async 
     assert.ok(height <= 1920, `expected height <= 1920, got ${height}`);
     assert.equal(width, 1920);
     assert.equal(height, 1080);
+
+    const durMatch = probeOutput.match(/Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)/);
+    assert.ok(durMatch, `expected duration in ffmpeg output: ${probeOutput}`);
+    const outDurationSec =
+      Number.parseInt(durMatch[1], 10) * 3600 +
+      Number.parseInt(durMatch[2], 10) * 60 +
+      Number.parseFloat(durMatch[3]);
+    assert.ok(outDurationSec >= 0.4, `expected preserved duration >= 0.4s, got ${outDurationSec}s`);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('persistUpload preserves web-ready 1280x720 H.264 MP4 with faststart and full duration', async (t) => {
+  if (!hasFfmpeg()) {
+    t.skip('ffmpeg not available');
+    return;
+  }
+
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'bento-video-ready-test-'));
+  try {
+    const srcPath = path.join(tmpDir, 'ready.mp4');
+    execFileSync(
+      'ffmpeg',
+      [
+        '-y',
+        '-f',
+        'lavfi',
+        '-i',
+        'color=c=green:s=1280x720:d=1.5',
+        '-c:v',
+        'libx264',
+        '-pix_fmt',
+        'yuv420p',
+        srcPath,
+      ],
+      { stdio: 'ignore' },
+    );
+
+    const srcBuf = fs.readFileSync(srcPath);
+    const saved = await persistUpload(tmpDir, '201-ready.mp4', srcBuf);
+    assert.equal(saved, '201-ready.mp4');
+
+    const outPath = path.join(tmpDir, saved!);
+    const outBuf = fs.readFileSync(outPath);
+
+    const moovIdx = outBuf.indexOf(Buffer.from('moov'));
+    const mdatIdx = outBuf.indexOf(Buffer.from('mdat'));
+    assert.ok(moovIdx > 0 && mdatIdx > 0 && moovIdx < mdatIdx, 'expected faststart layout');
+
+    let probeOutput = '';
+    try {
+      execFileSync('ffmpeg', ['-i', outPath], { stdio: ['ignore', 'pipe', 'pipe'] });
+    } catch (err) {
+      const e = err as { stderr?: Buffer | string };
+      probeOutput = String(e.stderr ?? '');
+    }
+    const durMatch = probeOutput.match(/Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)/);
+    assert.ok(durMatch, `expected duration in ffmpeg output: ${probeOutput}`);
+    const outDurationSec =
+      Number.parseInt(durMatch[1], 10) * 3600 +
+      Number.parseInt(durMatch[2], 10) * 60 +
+      Number.parseFloat(durMatch[3]);
+    assert.ok(outDurationSec >= 1.4, `expected full duration >= 1.4s, got ${outDurationSec}s`);
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
