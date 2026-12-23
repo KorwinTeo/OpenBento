@@ -78,9 +78,7 @@ export function MediaView({ data, tone = 'white' }: WidgetViewProps<MediaWidgetD
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [lightboxOpen, isCarousel, slideCount]);
 
-  const hasMedia = Boolean(
-    data.video || (displayImage && displayImage !== '/screens/media-default.svg'),
-  );
+  const hasMedia = Boolean(data.video || displayImage);
   const canOpenLightbox = Boolean(!displayUrl && hasMedia);
   const isContain = data.fit === 'contain';
   const justifyClass = CAPTION_JUSTIFY_CLASS[data.captionAlign ?? 'left'];

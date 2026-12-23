@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'r
 import {
   ArrowLeft,
   ArrowRight,
+  Check,
   Loader2,
   Plus,
   Search,
@@ -106,6 +107,7 @@ export function ShelfEditor({
   const [searching, setSearching] = useState(false);
   const [results, setResults] = useState<ShelfSearchResult[]>([]);
   const [searchError, setSearchError] = useState<string | null>(null);
+  const [addNotice, setAddNotice] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(
     data.items?.[0]?.id ?? null,
   );
@@ -113,6 +115,27 @@ export function ShelfEditor({
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const uploadTargetIdRef = useRef<string | null>(null);
   const searchSeqRef = useRef(0);
+  const noticeTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (noticeTimerRef.current !== null) {
+        window.clearTimeout(noticeTimerRef.current);
+      }
+    };
+  }, []);
+
+  const showAddNotice = (title: string) => {
+    const label = title.trim() || (isZh ? '未命名作品' : 'Untitled');
+    setAddNotice(isZh ? `已添加「${label}」` : `Added "${label}"`);
+    if (noticeTimerRef.current !== null) {
+      window.clearTimeout(noticeTimerRef.current);
+    }
+    noticeTimerRef.current = window.setTimeout(() => {
+      setAddNotice(null);
+      noticeTimerRef.current = null;
+    }, 2000);
+  };
 
   const items = data.items ?? [];
   const selectedIndex = items.findIndex((it) => it.id === selectedId);
@@ -131,77 +154,8 @@ export function ShelfEditor({
   const addItem = (item: ShelfItem) => {
     updateItems([item, ...items]);
     setSelectedId(item.id);
+    showAddNotice(item.title);
   };
-
-  useEffect(() => {
-    const raw = query.trim();
-    if (!raw) {
-      searchSeqRef.current += 1;
-      setResults([]);
-      setSearchError(null);
-      setSearching(false);
-      return;
-    }
-
-    const timer = window.setTimeout(async () => {
-      const seq = ++searchSeqRef.current;
-      setSearching(true);
-      setSearchError(null);
-
-      try {
-        const matchedUrl = extractShelfUrl(raw);
-        if (matchedUrl) {
-          const resolved = await resolveShelfUrl(matchedUrl);
-          if (seq !== searchSeqRef.current) return;
-          if (resolved) {
-            setResults([
-              {
-                id: resolved.id || makeItemId(resolved.source || 'shelf'),
-                title: resolved.title,
-                kind: resolved.kind,
-                cover: resolved.cover,
-                year: resolved.year,
-                subtitle: resolved.subtitle,
-                url: resolved.url || matchedUrl,
-                source:
-                  resolved.source && resolved.source !== 'manual'
-                    ? resolved.source
-                    : 'douban',
-              },
-            ]);
-            return;
-          }
-          setResults([]);
-          setSearchError(
-            isZh
-              ? '未能解析该链接，请搜索片名或手动添加'
-              : 'Could not resolve link. Try searching or adding manually.',
-          );
-          return;
-        }
-
-        const list = await searchShelfItems(raw, { source });
-        if (seq !== searchSeqRef.current) return;
-        setResults(list);
-        if (list.length === 0) {
-          setSearchError(
-            isZh
-              ? '未找到匹配结果，可切换来源或手动添加'
-              : 'No results found. Try another source or add manually.',
-          );
-        }
-      } catch {
-        if (seq !== searchSeqRef.current) return;
-        setSearchError(isZh ? '搜索失败，请稍后重试' : 'Search failed, please try again');
-      } finally {
-        if (seq === searchSeqRef.current) setSearching(false);
-      }
-    }, 350);
-
-    return () => {
-      window.clearTimeout(timer);
-    };
-  }, [query, source, isZh]);
 
   const handleSearchOrResolve = async (e?: FormEvent) => {
     e?.preventDefault();
@@ -365,7 +319,16 @@ export function ShelfEditor({
             extractUrl={false}
             value={query}
             placeholder={isZh ? '搜片名 / 书名，或粘贴链接' : 'Search title or paste link'}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={(e) => {
+              const next = e.target.value;
+              setQuery(next);
+              if (!next.trim()) {
+                searchSeqRef.current += 1;
+                setResults([]);
+                setSearchError(null);
+                setSearching(false);
+              }
+            }}
             className="py-2 pr-9 text-[12.5px]"
           />
           <button
@@ -381,6 +344,13 @@ export function ShelfEditor({
             )}
           </button>
         </form>
+
+        {addNotice && (
+          <p className="flex items-center gap-1.5 rounded-[10px] bg-emerald-50 px-2.5 py-1.5 text-[11.5px] font-medium text-emerald-700">
+            <Check className="h-3.5 w-3.5 shrink-0" strokeWidth={2.2} />
+            <span className="truncate">{addNotice}</span>
+          </p>
+        )}
 
         {searchError && (
           <p className="px-0.5 text-[11px] text-[#737373]">{searchError}</p>

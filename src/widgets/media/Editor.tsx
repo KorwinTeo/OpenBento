@@ -36,7 +36,6 @@ const INTERVAL_OPTIONS: Array<{ value: number; zh: string; en: string }> = [
   { value: 0, zh: '关闭', en: 'Off' },
 ];
 
-const DEFAULT_MEDIA_IMAGE = '/screens/media-default.svg';
 const NON_NATIVE_IMAGE_EXT_RE = /\.(heic|heif|tif|tiff|dng)$/i;
 
 function getDisplayFilename(url?: string, fallback = '已上传媒体'): string {
@@ -141,9 +140,7 @@ export function MediaEditor({
     data.slides && data.slides.length > 0 ? data.slides : null;
   const isCarousel = Boolean(!data.video && slides && slides.length > 1);
   const isVideo = Boolean(data.video);
-  const hasCustomMedia = Boolean(
-    isCarousel || data.video || (data.image && data.image !== DEFAULT_MEDIA_IMAGE),
-  );
+  const hasCustomMedia = Boolean(isCarousel || data.video || data.image);
   const safeSlideIdx =
     slides && slides.length > 0 ? Math.min(selectedSlideIdx, slides.length - 1) : 0;
 
@@ -266,7 +263,7 @@ export function MediaEditor({
       const baseSlides: MediaSlide[] =
         curr.slides && curr.slides.length > 0
           ? [...curr.slides]
-          : curr.image && curr.image !== DEFAULT_MEDIA_IMAGE
+          : curr.image
             ? [
                 {
                   image: curr.image,
