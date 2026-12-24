@@ -49,6 +49,27 @@ export function isMusicUrl(raw: string): boolean {
   }
 }
 
+const DIRECT_AUDIO_EXT_RE = /\.(mp3|m4a|wav|flac|ogg|aac|opus)$/i;
+
+export function isDirectAudioUrl(raw: string): boolean {
+  const trimmed = raw.trim();
+  if (!trimmed) return false;
+  if (trimmed.startsWith('/')) {
+    if (trimmed.startsWith('//')) return false;
+    const cleanPath = trimmed.split('#')[0].split('?')[0];
+    return DIRECT_AUDIO_EXT_RE.test(cleanPath);
+  }
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      return false;
+    }
+    return DIRECT_AUDIO_EXT_RE.test(parsed.pathname);
+  } catch {
+    return false;
+  }
+}
+
 export async function fetchTrackPreview(
   title: string,
   artist: string,

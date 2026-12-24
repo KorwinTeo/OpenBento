@@ -1,7 +1,7 @@
 import { useRef, useState, type ChangeEvent } from 'react';
-import { Loader2, Trash2, Upload } from 'lucide-react';
 import { useI18n } from '../../i18n';
 import {
+  EditorAssetInput,
   EditorField,
   EditorInput,
   EditorTextarea,
@@ -46,44 +46,18 @@ export function QQEditor({
         onChange={handleFileChange}
         className="hidden"
       />
-      <div className="flex items-center gap-2">
-        <button
-          type="button"
-          disabled={uploading}
-          onClick={() => fileRef.current?.click()}
-          className="flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-[12px] border border-black/[0.08] bg-white/85 py-2 text-[13px] font-medium text-[#111111] shadow-[0_1px_2px_rgba(0,0,0,0.02)] transition-colors hover:border-black/20 hover:bg-white disabled:cursor-wait disabled:opacity-60"
-        >
-          {uploading ? (
-            <Loader2 className="h-3.5 w-3.5 animate-spin" strokeWidth={2} />
-          ) : (
-            <Upload className="h-3.5 w-3.5" strokeWidth={2} />
-          )}
-          <span>
-            {uploading
-              ? locale === 'zh'
-                ? '上传中...'
-                : 'Uploading...'
-              : data.qrCode
-                ? locale === 'zh'
-                  ? '更换二维码'
-                  : 'Replace QR code'
-                : locale === 'zh'
-                  ? '上传 QQ 二维码'
-                  : 'Upload QQ QR code'}
-          </span>
-        </button>
-
-        {data.qrCode && (
-          <button
-            type="button"
-            aria-label={locale === 'zh' ? '移除二维码' : 'Remove QR code'}
-            onClick={() => update({ qrCode: undefined })}
-            className="flex h-[38px] w-[38px] shrink-0 cursor-pointer items-center justify-center rounded-[12px] border border-black/[0.08] bg-white/85 text-[#525252] transition-colors hover:border-black/20 hover:bg-white hover:text-[#111111]"
-          >
-            <Trash2 className="h-3.5 w-3.5" strokeWidth={2} />
-          </button>
-        )}
-      </div>
+      <EditorField label={locale === 'zh' ? 'QQ 二维码' : 'QQ QR code'}>
+        <EditorAssetInput
+          value={data.qrCode ?? ''}
+          placeholder={locale === 'zh' ? 'https://... 或点击右侧上传' : 'https://... or upload'}
+          uploading={uploading}
+          uploadAriaLabel={locale === 'zh' ? '上传 QQ 二维码' : 'Upload QQ QR code'}
+          clearAriaLabel={locale === 'zh' ? '移除二维码' : 'Remove QR code'}
+          onValueChange={(next) => update({ qrCode: next.trim() || undefined })}
+          onUploadClick={() => fileRef.current?.click()}
+          onClear={() => update({ qrCode: undefined })}
+        />
+      </EditorField>
 
       <EditorField label={locale === 'zh' ? 'QQ 号' : 'QQ ID'}>
         <EditorInput

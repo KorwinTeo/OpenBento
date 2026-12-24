@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type ChangeEvent } from 'react';
-import { ImagePlus, Loader2, Upload, X } from 'lucide-react';
+import { Loader2 } from 'lucide-react';
 import { useI18n } from '../../i18n';
 import {
+  EditorAssetInput,
   EditorField,
   EditorInput,
   uploadImageFile,
@@ -132,60 +133,29 @@ export function GithubEditor({
       </EditorField>
 
       <EditorField label={isZh ? '自定义封面' : 'Custom cover'}>
-        {data.customCover ? (
-          <div className="flex items-center gap-2 rounded-[12px] bg-black/[0.035] p-2 ring-1 ring-black/[0.05]">
-            <div className="h-9 w-14 shrink-0 overflow-hidden rounded-[7px] bg-black/10 ring-1 ring-black/[0.06]">
+        <div className="space-y-2">
+          {data.customCover && (
+            <div className="h-12 w-20 overflow-hidden rounded-[8px] bg-black/10 ring-1 ring-black/[0.06]">
               <img
                 src={data.customCover}
                 alt=""
                 className="h-full w-full object-cover"
               />
             </div>
-            <button
-              type="button"
-              disabled={uploadingCover}
-              onClick={() => coverFileRef.current?.click()}
-              className="flex h-8 min-w-0 flex-1 cursor-pointer items-center justify-center gap-1 whitespace-nowrap rounded-[9px] bg-white px-2 text-[11.5px] font-medium text-[#111111] shadow-[0_1px_2px_rgba(0,0,0,0.04)] ring-1 ring-black/[0.06] transition-colors hover:bg-white/90 disabled:opacity-50"
-            >
-              {uploadingCover ? (
-                <Loader2 className="h-3 w-3 shrink-0 animate-spin" />
-              ) : (
-                <Upload className="h-3 w-3 shrink-0" />
-              )}
-              <span>{isZh ? '更换封面' : 'Replace cover'}</span>
-            </button>
-            <button
-              type="button"
-              aria-label={isZh ? '清除自定义封面' : 'Clear custom cover'}
-              onClick={() => onChange({ ...data, customCover: undefined })}
-              className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-[9px] bg-white text-[#666666] ring-1 ring-black/[0.06] transition-colors hover:text-[#111111]"
-            >
-              <X className="h-3.5 w-3.5" />
-            </button>
-          </div>
-        ) : (
-          <button
-            type="button"
-            disabled={uploadingCover}
-            onClick={() => coverFileRef.current?.click()}
-            className="flex h-8 w-full cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-[10px] bg-black/[0.045] px-2.5 text-[11.5px] font-medium text-[#222222] transition-colors hover:bg-black/[0.08] disabled:opacity-50"
-          >
-            {uploadingCover ? (
-              <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
-            ) : (
-              <ImagePlus className="h-3.5 w-3.5 shrink-0" />
-            )}
-            <span>
-              {uploadingCover
-                ? isZh
-                  ? '上传中...'
-                  : 'Uploading...'
-                : isZh
-                  ? '上传自定义封面'
-                  : 'Upload custom cover'}
-            </span>
-          </button>
-        )}
+          )}
+          <EditorAssetInput
+            value={data.customCover ?? ''}
+            placeholder={isZh ? 'https://... 或点击右侧上传' : 'https://... or upload'}
+            uploading={uploadingCover}
+            uploadAriaLabel={isZh ? '上传自定义封面' : 'Upload custom cover'}
+            clearAriaLabel={isZh ? '清除自定义封面' : 'Clear custom cover'}
+            onValueChange={(next) =>
+              onChange({ ...data, customCover: next.trim() || undefined })
+            }
+            onUploadClick={() => coverFileRef.current?.click()}
+            onClear={() => onChange({ ...data, customCover: undefined })}
+          />
+        </div>
       </EditorField>
 
       {error && (

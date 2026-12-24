@@ -1,7 +1,13 @@
 import { useEffect, useRef, useState, type ChangeEvent } from 'react';
-import { Loader2, Play, Plus, Upload, X } from 'lucide-react';
+import { Link2, Loader2, Play, Plus, Upload, X } from 'lucide-react';
 import { EditorField, EditorInput, type WidgetEditorProps } from '../../sdk';
 import { useI18n } from '../../i18n';
+import {
+  detectMediaKindFromUrl,
+  isExternalMediaUrl,
+  normalizeMediaUrl,
+  type MediaUrlKind,
+} from './mediaUrl';
 import type {
   MediaCaptionAlign,
   MediaFit,
@@ -43,9 +49,11 @@ function getDisplayFilename(url?: string, fallback = '已上传媒体'): string 
   if (url.startsWith('data:')) return fallback;
   if (url.startsWith('blob:')) return fallback;
   try {
-    const clean = url.split('?')[0].split('/').pop() || '';
-    const decoded = decodeURIComponent(clean);
-    return decoded.replace(/^\d{10,}-/, '') || fallback;
+    const clean = url.split('#')[0].split('?')[0].split('/').pop() || '';
+    const decoded = decodeURIComponent(clean).replace(/^\d{10,}-/, '');
+    if (decoded) return decoded;
+    if (isExternalMediaUrl(url)) return new URL(url).hostname;
+    return fallback;
   } catch {
     return fallback;
   }
@@ -123,6 +131,9 @@ export function MediaEditor({
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [selectedSlideIdx, setSelectedSlideIdx] = useState(0);
+  const [urlPanelMode, setUrlPanelMode] = useState<null | 'replace' | 'addSlide'>(null);
+  const [urlDraft, setUrlDraft] = useState('');
+  const [urlKind, setUrlKind] = useState<MediaUrlKind>('image');
 
   useEffect(() => {
     return () => {
@@ -146,6 +157,110 @@ export function MediaEditor({
 
   const trackBlob = (url: string) => {
     if (url.startsWith('blob:')) blobUrlsRef.current.add(url);
+  };
+
+  const handleUrlDraftChange = (value: string) => {
+    setUrlDraft(value);
+    const trimmed = value.trim();
+    if (trimmed) {
+      setUrlKind(detectMediaKindFromUrl(trimmed));
+    }
+    if (error) setError(null);
+  };
+
+  const openReplaceUrlPanel = () => {
+    if (urlPanelMode === 'replace') {
+      setUrlPanelMode(null);
+      setUrlDraft('');
+      setError(null);
+      return;
+    }
+    setUrlPanelMode('replace');
+    setUrlDraft(isVideo ? (data.video ?? '') : (data.image ?? ''));
+    setUrlKind(isVideo ? 'video' : 'image');
+    setError(null);
+  };
+
+  const openAddSlideUrlPanel = () => {
+    if (urlPanelMode === 'addSlide') {
+      setUrlPanelMode(null);
+      setUrlDraft('');
+      setError(null);
+      return;
+    }
+    setUrlPanelMode('addSlide');
+    setUrlDraft('');
+    setUrlKind('image');
+    setError(null);
+  };
+
+  const applyMediaUrl = () => {
+    const normalized = normalizeMediaUrl(urlDraft);
+    if (!normalized) {
+      setError(
+        isZh
+          ? '请输入有效的 http(s):// 媒体链接'
+          : 'Please enter a valid http(s):// media URL',
+      );
+      return;
+    }
+    if (urlKind === 'video') {
+      update({
+        video: normalized,
+        image: isVideo ? data.image : undefined,
+        slides: undefined,
+        interval: undefined,
+      });
+    } else {
+      update({
+        image: normalized,
+        video: undefined,
+        sound: undefined,
+        slides: undefined,
+        interval: undefined,
+      });
+    }
+    setError(null);
+    setUrlDraft('');
+    setUrlPanelMode(null);
+  };
+
+  const addSlideByUrl = () => {
+    const normalized = normalizeMediaUrl(urlDraft);
+    if (!normalized) {
+      setError(
+        isZh
+          ? '请输入有效的 http(s):// 媒体链接'
+          : 'Please enter a valid http(s):// media URL',
+      );
+      return;
+    }
+    const baseSlides: MediaSlide[] =
+      data.slides && data.slides.length > 0
+        ? [...data.slides]
+        : data.image
+          ? [
+              {
+                image: data.image,
+                caption: data.caption,
+                url: data.url,
+                position: data.position,
+              },
+            ]
+          : [];
+    const nextSlides = [...baseSlides, { image: normalized }];
+    update({
+      image: nextSlides[0].image,
+      video: undefined,
+      sound: undefined,
+      url: nextSlides.length > 1 ? undefined : data.url,
+      slides: nextSlides.length > 1 ? nextSlides : undefined,
+      interval: data.interval ?? 4,
+    });
+    setSelectedSlideIdx(nextSlides.length - 1);
+    setError(null);
+    setUrlDraft('');
+    setUrlPanelMode(null);
   };
 
   const handlePrimaryUpload = async (e: ChangeEvent<HTMLInputElement>) => {
@@ -355,8 +470,11 @@ export function MediaEditor({
     ? Boolean(slides?.some((s) => s.caption?.trim()))
     : Boolean(data.caption?.trim());
 
+  const activeMediaUrl = isVideo ? data.video : data.image;
+  const isExternalMedia = isExternalMediaUrl(activeMediaUrl);
+
   const filename = getDisplayFilename(
-    isVideo ? data.video : data.image,
+    activeMediaUrl,
     isVideo
       ? isZh
         ? '已上传视频'
@@ -364,6 +482,28 @@ export function MediaEditor({
       : isZh
         ? '已上传图片'
         : 'Uploaded image',
+  );
+
+  const renderUrlKindToggle = () => (
+    <div className="grid grid-cols-2 gap-1 rounded-[9px] bg-black/[0.045] p-0.5">
+      {(['image', 'video'] as const).map((kind) => {
+        const active = urlKind === kind;
+        return (
+          <button
+            key={kind}
+            type="button"
+            onClick={() => setUrlKind(kind)}
+            className={`min-w-0 cursor-pointer rounded-[7px] px-2 py-1 text-[10.5px] font-medium transition-colors ${
+              active
+                ? 'bg-white text-[#111111] shadow-[0_1px_2px_rgba(0,0,0,0.08)]'
+                : 'text-[#6B7280] hover:text-[#111111]'
+            }`}
+          >
+            {kind === 'image' ? (isZh ? '图片' : 'Image') : isZh ? '视频' : 'Video'}
+          </button>
+        );
+      })}
+    </div>
   );
 
   return (
@@ -403,6 +543,16 @@ export function MediaEditor({
               </button>
               <button
                 type="button"
+                onClick={openAddSlideUrlPanel}
+                className={`inline-flex cursor-pointer items-center gap-0.5 text-[11px] font-medium transition-opacity hover:opacity-70 ${
+                  urlPanelMode === 'addSlide' ? 'text-[#111111] underline underline-offset-2' : 'text-[#525252]'
+                }`}
+              >
+                <Link2 className="h-3 w-3" strokeWidth={2} />
+                <span>{isZh ? '链接' : 'URL'}</span>
+              </button>
+              <button
+                type="button"
                 aria-label={isZh ? '清空全部图片' : 'Clear all slides'}
                 onClick={() => {
                   update({
@@ -416,6 +566,8 @@ export function MediaEditor({
                     caption: undefined,
                   });
                   setSelectedSlideIdx(0);
+                  setUrlPanelMode(null);
+                  setUrlDraft('');
                 }}
                 className="cursor-pointer text-[11px] font-medium text-[#737373] transition-colors hover:text-[#111111]"
               >
@@ -423,6 +575,34 @@ export function MediaEditor({
               </button>
             </div>
           </div>
+
+          {urlPanelMode === 'addSlide' && (
+            <div className="flex items-center gap-1.5">
+              <EditorInput
+                type="url"
+                value={urlDraft}
+                placeholder={isZh ? '粘贴图片链接 https://...' : 'Paste image URL https://...'}
+                onChange={(e) => handleUrlDraftChange(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    addSlideByUrl();
+                  } else if (e.key === 'Escape') {
+                    setUrlPanelMode(null);
+                    setUrlDraft('');
+                  }
+                }}
+                className="min-w-0 flex-1 py-1.5 text-[12px]"
+              />
+              <button
+                type="button"
+                onClick={addSlideByUrl}
+                className="h-[34px] shrink-0 cursor-pointer rounded-[10px] bg-[#111111] px-2.5 text-[11.5px] font-medium text-white transition-opacity hover:opacity-85"
+              >
+                {isZh ? '添加' : 'Add'}
+              </button>
+            </div>
+          )}
 
           <div className="grid grid-cols-[repeat(auto-fill,minmax(44px,1fr))] gap-2 pt-1.5 pb-0.5">
             {slides.map((slide, idx) => {
@@ -500,6 +680,11 @@ export function MediaEditor({
                 <span className="inline-flex shrink-0 items-center rounded-[5px] bg-black/[0.08] px-1.5 py-0.5 text-[10px] font-semibold text-[#262626]">
                   {isVideo ? (isZh ? '视频' : 'Video') : isZh ? '图片' : 'Image'}
                 </span>
+                {isExternalMedia && (
+                  <span className="inline-flex shrink-0 items-center rounded-[5px] bg-black/[0.05] px-1.5 py-0.5 text-[10px] font-medium text-[#525252]">
+                    {isZh ? '外链' : 'URL'}
+                  </span>
+                )}
               </div>
               <p className="mt-0.5 truncate text-[11.5px] text-[#525252]">
                 {filename}
@@ -507,7 +692,7 @@ export function MediaEditor({
             </div>
           </div>
 
-          <div className="grid grid-cols-[1fr_auto] gap-1.5 @[210px]:flex @[210px]:items-center">
+          <div className="grid grid-cols-[1fr_auto] gap-1.5 @[210px]:flex @[210px]:flex-wrap @[210px]:items-center">
             <button
               type="button"
               disabled={uploading}
@@ -531,8 +716,20 @@ export function MediaEditor({
             </button>
             <button
               type="button"
+              onClick={openReplaceUrlPanel}
+              className={`flex h-7 shrink-0 cursor-pointer items-center justify-center gap-1 whitespace-nowrap rounded-[9px] px-2 text-[11.5px] font-medium shadow-[0_1px_2px_rgba(0,0,0,0.04)] ring-1 transition-colors ${
+                urlPanelMode === 'replace'
+                  ? 'bg-[#111111] text-white ring-[#111111]'
+                  : 'bg-white text-[#111111] ring-black/[0.06] hover:bg-white/90'
+              }`}
+            >
+              <Link2 className="h-3 w-3 shrink-0" />
+              <span>{isZh ? '链接' : 'URL'}</span>
+            </button>
+            <button
+              type="button"
               aria-label={isZh ? '清除媒体' : 'Clear media'}
-              onClick={() =>
+              onClick={() => {
                 update({
                   image: undefined,
                   video: undefined,
@@ -541,47 +738,139 @@ export function MediaEditor({
                   position: undefined,
                   slides: undefined,
                   interval: undefined,
-                })
-              }
+                });
+                setUrlPanelMode(null);
+                setUrlDraft('');
+              }}
               className="flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-[9px] bg-white text-[#666666] ring-1 ring-black/[0.06] transition-colors hover:text-[#111111] @[210px]:order-last"
             >
               <X className="h-3.5 w-3.5" />
             </button>
             {!isVideo && (
-              <button
-                type="button"
-                disabled={uploading}
-                onClick={() => addMoreRef.current?.click()}
-                className="col-span-2 flex h-7 shrink-0 cursor-pointer items-center justify-center gap-1 whitespace-nowrap rounded-[9px] bg-white px-2 text-[11.5px] font-medium text-[#111111] shadow-[0_1px_2px_rgba(0,0,0,0.04)] ring-1 ring-black/[0.06] transition-colors hover:bg-white/90 disabled:opacity-50"
-              >
-                <Plus className="h-3 w-3 shrink-0" strokeWidth={2.2} />
-                <span>{isZh ? '加图' : 'Add'}</span>
-              </button>
+              <div className="col-span-2 flex gap-1.5 @[210px]:w-full">
+                <button
+                  type="button"
+                  disabled={uploading}
+                  onClick={() => addMoreRef.current?.click()}
+                  className="flex h-7 flex-1 cursor-pointer items-center justify-center gap-1 whitespace-nowrap rounded-[9px] bg-white px-2 text-[11.5px] font-medium text-[#111111] shadow-[0_1px_2px_rgba(0,0,0,0.04)] ring-1 ring-black/[0.06] transition-colors hover:bg-white/90 disabled:opacity-50"
+                >
+                  <Plus className="h-3 w-3 shrink-0" strokeWidth={2.2} />
+                  <span>{isZh ? '加图' : 'Add'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={openAddSlideUrlPanel}
+                  className={`flex h-7 flex-1 cursor-pointer items-center justify-center gap-1 whitespace-nowrap rounded-[9px] px-2 text-[11.5px] font-medium shadow-[0_1px_2px_rgba(0,0,0,0.04)] ring-1 transition-colors ${
+                    urlPanelMode === 'addSlide'
+                      ? 'bg-[#111111] text-white ring-[#111111]'
+                      : 'bg-white text-[#111111] ring-black/[0.06] hover:bg-white/90'
+                  }`}
+                >
+                  <Link2 className="h-3 w-3 shrink-0" />
+                  <span>{isZh ? '+ 链接' : '+ URL'}</span>
+                </button>
+              </div>
             )}
           </div>
+
+          {urlPanelMode && (
+            <div className="space-y-1.5 pt-0.5">
+              <div className="flex items-center gap-1.5">
+                <EditorInput
+                  type="url"
+                  value={urlDraft}
+                  placeholder={
+                    urlPanelMode === 'addSlide'
+                      ? isZh
+                        ? '粘贴图片链接 https://...'
+                        : 'Paste image URL https://...'
+                      : isZh
+                        ? '粘贴图片或视频链接 https://...'
+                        : 'Paste image or video URL https://...'
+                  }
+                  onChange={(e) => handleUrlDraftChange(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      if (urlPanelMode === 'addSlide') addSlideByUrl();
+                      else applyMediaUrl();
+                    } else if (e.key === 'Escape') {
+                      setUrlPanelMode(null);
+                      setUrlDraft('');
+                    }
+                  }}
+                  className="min-w-0 flex-1 py-1.5 text-[12px]"
+                />
+                <button
+                  type="button"
+                  onClick={urlPanelMode === 'addSlide' ? addSlideByUrl : applyMediaUrl}
+                  className="h-[34px] shrink-0 cursor-pointer rounded-[10px] bg-[#111111] px-2.5 text-[11.5px] font-medium text-white transition-opacity hover:opacity-85"
+                >
+                  {urlPanelMode === 'addSlide'
+                    ? isZh
+                      ? '添加'
+                      : 'Add'
+                    : isZh
+                      ? '应用'
+                      : 'Apply'}
+                </button>
+              </div>
+              {urlPanelMode === 'replace' && renderUrlKindToggle()}
+            </div>
+          )}
         </div>
       ) : (
-        <button
-          type="button"
-          disabled={uploading}
-          onClick={() => fileRef.current?.click()}
-          className="flex w-full cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-[12px] border border-black/[0.08] bg-white/85 py-2 text-[13px] font-medium text-[#111111] shadow-[0_1px_2px_rgba(0,0,0,0.02)] transition-colors hover:border-black/20 hover:bg-white disabled:cursor-wait disabled:opacity-60"
-        >
-          {uploading ? (
-            <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" strokeWidth={2} />
-          ) : (
-            <Upload className="h-3.5 w-3.5 shrink-0" strokeWidth={2} />
-          )}
-          <span>
-            {uploading
-              ? isZh
-                ? '上传中...'
-                : 'Uploading...'
-              : isZh
-                ? '上传图片 / 视频'
-                : 'Upload image / video'}
-          </span>
-        </button>
+        <div className="space-y-2">
+          <button
+            type="button"
+            disabled={uploading}
+            onClick={() => fileRef.current?.click()}
+            className="flex w-full cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-[12px] border border-black/[0.08] bg-white/85 py-2 text-[13px] font-medium text-[#111111] shadow-[0_1px_2px_rgba(0,0,0,0.02)] transition-colors hover:border-black/20 hover:bg-white disabled:cursor-wait disabled:opacity-60"
+          >
+            {uploading ? (
+              <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" strokeWidth={2} />
+            ) : (
+              <Upload className="h-3.5 w-3.5 shrink-0" strokeWidth={2} />
+            )}
+            <span>
+              {uploading
+                ? isZh
+                  ? '上传中...'
+                  : 'Uploading...'
+                : isZh
+                  ? '上传图片 / 视频'
+                  : 'Upload image / video'}
+            </span>
+          </button>
+
+          <div className="flex items-center gap-1.5">
+            <EditorInput
+              type="url"
+              value={urlDraft}
+              placeholder={
+                isZh
+                  ? '粘贴图片或视频链接 https://...'
+                  : 'Paste image or video URL https://...'
+              }
+              onChange={(e) => handleUrlDraftChange(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  applyMediaUrl();
+                }
+              }}
+              className="min-w-0 flex-1 py-1.5 text-[12px]"
+            />
+            <button
+              type="button"
+              onClick={applyMediaUrl}
+              className="h-[34px] shrink-0 cursor-pointer rounded-[10px] bg-[#111111] px-2.5 text-[11.5px] font-medium text-white transition-opacity hover:opacity-85"
+            >
+              {isZh ? '使用' : 'Apply'}
+            </button>
+          </div>
+          {urlDraft.trim() && renderUrlKindToggle()}
+        </div>
       )}
 
       {hasCustomMedia && (
@@ -675,26 +964,46 @@ export function MediaEditor({
       )}
 
       {isVideo && (
-        <div className="flex items-center justify-between rounded-[11px] bg-black/[0.035] px-3 py-2 ring-1 ring-black/[0.04]">
-          <span className="text-[12px] font-medium text-[#262626]">
-            {isZh ? '开启声音' : 'Enable sound'}
-          </span>
-          <button
-            type="button"
-            role="switch"
-            aria-checked={Boolean(data.sound)}
-            onClick={() => update({ sound: !data.sound })}
-            className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full transition-colors ${
-              data.sound ? 'bg-[#111111]' : 'bg-black/[0.16]'
-            }`}
-          >
-            <span
-              className={`inline-block h-3.5 w-3.5 rounded-full bg-white shadow-sm transition-transform ${
-                data.sound ? 'translate-x-[18px]' : 'translate-x-[3px]'
+        <>
+          <div className="flex items-center justify-between rounded-[11px] bg-black/[0.035] px-3 py-2 ring-1 ring-black/[0.04]">
+            <span className="text-[12px] font-medium text-[#262626]">
+              {isZh ? '开启声音' : 'Enable sound'}
+            </span>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={Boolean(data.sound)}
+              onClick={() => update({ sound: !data.sound })}
+              className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full transition-colors ${
+                data.sound ? 'bg-[#111111]' : 'bg-black/[0.16]'
               }`}
+            >
+              <span
+                className={`inline-block h-3.5 w-3.5 rounded-full bg-white shadow-sm transition-transform ${
+                  data.sound ? 'translate-x-[18px]' : 'translate-x-[3px]'
+                }`}
+              />
+            </button>
+          </div>
+          <EditorField label={isZh ? '封面图链接' : 'Poster image URL'}>
+            <EditorInput
+              type="url"
+              value={data.image ?? ''}
+              placeholder="https://..."
+              onChange={(e) => {
+                const raw = e.target.value;
+                if (!raw.trim()) {
+                  update({ image: undefined });
+                  return;
+                }
+                const normalized = normalizeMediaUrl(raw);
+                if (normalized) {
+                  update({ image: normalized });
+                }
+              }}
             />
-          </button>
-        </div>
+          </EditorField>
+        </>
       )}
 
       {error && (

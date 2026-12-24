@@ -1,8 +1,14 @@
 import { useEffect, useRef, useState, type ChangeEvent } from 'react';
-import { Disc3, ImagePlus, Loader2, Upload, X } from 'lucide-react';
-import { EditorField, EditorInput, type WidgetEditorProps } from '../../sdk';
+import { Disc3, Link2, Loader2, Upload, X } from 'lucide-react';
+import {
+  EditorAssetInput,
+  EditorField,
+  EditorInput,
+  type WidgetEditorProps,
+} from '../../sdk';
 import { useI18n } from '../../i18n';
-import { fetchMusicData, isMusicUrl } from './fetchMusicData';
+import { normalizeMediaUrl } from '../media/mediaUrl';
+import { fetchMusicData, isDirectAudioUrl, isMusicUrl } from './fetchMusicData';
 import type { MusicPlayMode, MusicWidgetData } from './types';
 
 const PLAY_MODE_OPTIONS: Array<{ value: MusicPlayMode; zh: string; en: string }> = [
@@ -23,6 +29,16 @@ function parseAudioFilename(filename: string): { title: string; artist: string }
     title: withoutExt || '音乐',
     artist: '音乐',
   };
+}
+
+function extractFilenameFromUrl(url: string): string {
+  const clean = url.split('#')[0].split('?')[0];
+  const last = clean.split('/').pop() || '';
+  try {
+    return decodeURIComponent(last).replace(/^\d{10,}-/, '');
+  } catch {
+    return last;
+  }
 }
 
 interface UploadMediaResult {
@@ -74,6 +90,8 @@ export function MusicEditor({
   const [uploadingAudio, setUploadingAudio] = useState(false);
   const [uploadingCover, setUploadingCover] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [audioUrlOpen, setAudioUrlOpen] = useState(false);
+  const [audioUrlDraft, setAudioUrlDraft] = useState('');
 
   const audioFileRef = useRef<HTMLInputElement | null>(null);
   const coverFileRef = useRef<HTMLInputElement | null>(null);
@@ -102,11 +120,34 @@ export function MusicEditor({
     const clean = urlInput.trim();
     if (!clean || clean === lastSyncedRef.current) return;
 
+    if (isDirectAudioUrl(clean)) {
+      const parsed = parseAudioFilename(extractFilenameFromUrl(clean));
+      setError(null);
+      lastSyncedRef.current = '';
+      setUrlInput('');
+      onChangeRef.current({
+        platform: 'local',
+        kind: 'track',
+        url: '',
+        title: parsed.title,
+        artist: parsed.artist,
+        audioUrl: clean,
+        cover:
+          dataRef.current.platform === 'local'
+            ? dataRef.current.cover
+            : undefined,
+        tracks: undefined,
+        autoPlay: dataRef.current.autoPlay,
+        playMode: dataRef.current.playMode,
+      });
+      return;
+    }
+
     if (!isMusicUrl(clean)) {
       setError(
         isZh
-          ? '支持网易云、QQ音乐、汽水音乐或 Spotify 链接'
-          : 'Supports NetEase, QQ Music, Qishui, or Spotify links',
+          ? '支持网易云、QQ音乐、汽水音乐、Spotify 或音频直链'
+          : 'Supports NetEase, QQ Music, Qishui, Spotify, or direct audio URLs',
       );
       return;
     }
@@ -218,6 +259,48 @@ export function MusicEditor({
 
   const isLocal = data.platform === 'local' && Boolean(data.audioUrl);
 
+  const resetToEmptyMusic = () =>
+    onChange({
+      platform: 'local',
+      kind: 'track',
+      url: '',
+      title: isZh ? '添加音乐' : 'Add music',
+      artist: isZh ? '网易云 / QQ / 汽水 / Spotify' : 'Spotify / NetEase / QQ / Qishui',
+    });
+
+  const applyAudioUrl = () => {
+    const normalized = normalizeMediaUrl(audioUrlDraft);
+    if (!normalized) {
+      setError(
+        isZh
+          ? '请输入有效的 http(s):// 音频链接'
+          : 'Please enter a valid http(s):// audio URL',
+      );
+      return;
+    }
+    const parsed = parseAudioFilename(extractFilenameFromUrl(normalized));
+    setError(null);
+    lastSyncedRef.current = '';
+    setUrlInput('');
+    setAudioUrlDraft('');
+    setAudioUrlOpen(false);
+    onChangeRef.current({
+      platform: 'local',
+      kind: 'track',
+      url: '',
+      title: parsed.title,
+      artist: parsed.artist,
+      audioUrl: normalized,
+      cover:
+        dataRef.current.platform === 'local'
+          ? dataRef.current.cover
+          : undefined,
+      tracks: undefined,
+      autoPlay: dataRef.current.autoPlay,
+      playMode: dataRef.current.playMode,
+    });
+  };
+
   return (
     <div className="space-y-3">
       <input
@@ -277,21 +360,33 @@ export function MusicEditor({
               <button
                 type="button"
                 aria-label={isZh ? '清除音频' : 'Clear audio'}
-                onClick={() =>
-                  onChange({
-                    platform: 'local',
-                    kind: 'track',
-                    url: '',
-                    title: isZh ? '添加音乐' : 'Add music',
-                    artist: isZh ? '网易云 / QQ / 汽水 / Spotify' : 'Spotify / NetEase / QQ / Qishui',
-                  })
-                }
+                onClick={resetToEmptyMusic}
                 className="flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-[9px] bg-white text-[#666666] ring-1 ring-black/[0.06] transition-colors hover:text-[#111111]"
               >
                 <X className="h-3.5 w-3.5" />
               </button>
             </div>
           </div>
+
+          <EditorField label={isZh ? '音频链接' : 'Audio URL'}>
+            <EditorAssetInput
+              value={data.audioUrl ?? ''}
+              placeholder={isZh ? 'https://... 或点击右侧上传' : 'https://... or upload'}
+              uploading={uploadingAudio}
+              uploadAriaLabel={isZh ? '上传本地音频' : 'Upload local audio'}
+              clearAriaLabel={isZh ? '清除音频' : 'Clear audio'}
+              onValueChange={(next) => {
+                const trimmed = next.trim();
+                if (!trimmed) {
+                  resetToEmptyMusic();
+                  return;
+                }
+                onChange({ ...data, audioUrl: trimmed });
+              }}
+              onUploadClick={() => audioFileRef.current?.click()}
+              onClear={resetToEmptyMusic}
+            />
+          </EditorField>
 
           <EditorField label={isZh ? '歌名' : 'Title'}>
             <EditorInput
@@ -311,39 +406,20 @@ export function MusicEditor({
             />
           </EditorField>
 
-          <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              disabled={uploadingCover}
-              onClick={() => coverFileRef.current?.click()}
-              className="flex h-8 min-w-0 flex-1 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-[10px] bg-black/[0.045] px-2.5 text-[11.5px] font-medium text-[#222222] transition-colors hover:bg-black/[0.08] disabled:opacity-50"
-            >
-              {uploadingCover ? (
-                <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
-              ) : (
-                <ImagePlus className="h-3.5 w-3.5 shrink-0" />
-              )}
-              <span>
-                {data.cover
-                  ? isZh
-                    ? '更换封面'
-                    : 'Replace cover'
-                  : isZh
-                    ? '上传封面'
-                    : 'Upload cover'}
-              </span>
-            </button>
-            {data.cover && (
-              <button
-                type="button"
-                aria-label={isZh ? '清除封面' : 'Clear cover'}
-                onClick={() => onChange({ ...data, cover: undefined })}
-                className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-[10px] bg-black/[0.045] text-[#666666] transition-colors hover:bg-black/[0.08] hover:text-[#111111]"
-              >
-                <X className="h-3.5 w-3.5" />
-              </button>
-            )}
-          </div>
+          <EditorField label={isZh ? '封面图' : 'Cover image'}>
+            <EditorAssetInput
+              value={data.cover ?? ''}
+              placeholder={isZh ? 'https://... 或点击右侧上传' : 'https://... or upload'}
+              uploading={uploadingCover}
+              uploadAriaLabel={isZh ? '上传封面' : 'Upload cover'}
+              clearAriaLabel={isZh ? '清除封面' : 'Clear cover'}
+              onValueChange={(next) =>
+                onChange({ ...data, cover: next.trim() || undefined })
+              }
+              onUploadClick={() => coverFileRef.current?.click()}
+              onClear={() => onChange({ ...data, cover: undefined })}
+            />
+          </EditorField>
         </div>
       ) : (
         <>
@@ -354,8 +430,8 @@ export function MusicEditor({
                 value={urlInput}
                 placeholder={
                   isZh
-                    ? '粘贴网易云 / QQ / 汽水 / Spotify 链接'
-                    : 'Paste Spotify / NetEase / QQ / Qishui link'
+                    ? '网易云 / QQ / 汽水 / Spotify 或音频直链'
+                    : 'Spotify / NetEase / QQ / Qishui or audio URL'
                 }
                 onChange={(e) => setUrlInput(e.target.value)}
                 className="pr-9"
@@ -366,27 +442,75 @@ export function MusicEditor({
             </div>
           </EditorField>
 
-          <button
-            type="button"
-            disabled={uploadingAudio}
-            onClick={() => audioFileRef.current?.click()}
-            className="flex w-full cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-[12px] border border-black/[0.08] bg-white/85 py-2 text-[12.5px] font-medium text-[#111111] shadow-[0_1px_2px_rgba(0,0,0,0.02)] transition-colors hover:border-black/20 hover:bg-white disabled:cursor-wait disabled:opacity-60"
-          >
-            {uploadingAudio ? (
-              <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" strokeWidth={2} />
-            ) : (
-              <Upload className="h-3.5 w-3.5 shrink-0" strokeWidth={2} />
-            )}
-            <span>
-              {uploadingAudio
-                ? isZh
-                  ? '上传中...'
-                  : 'Uploading...'
-                : isZh
-                  ? '上传本地音频'
-                  : 'Upload local audio'}
-            </span>
-          </button>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              disabled={uploadingAudio}
+              onClick={() => audioFileRef.current?.click()}
+              className="flex min-w-0 flex-1 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-[12px] border border-black/[0.08] bg-white/85 px-2.5 py-2 text-[12.5px] font-medium text-[#111111] shadow-[0_1px_2px_rgba(0,0,0,0.02)] transition-colors hover:border-black/20 hover:bg-white disabled:cursor-wait disabled:opacity-60"
+            >
+              {uploadingAudio ? (
+                <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" strokeWidth={2} />
+              ) : (
+                <Upload className="h-3.5 w-3.5 shrink-0" strokeWidth={2} />
+              )}
+              <span>
+                {uploadingAudio
+                  ? isZh
+                    ? '上传中...'
+                    : 'Uploading...'
+                  : isZh
+                    ? '上传本地音频'
+                    : 'Upload local audio'}
+              </span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setAudioUrlOpen((prev) => !prev);
+                setError(null);
+              }}
+              className={`flex shrink-0 cursor-pointer items-center justify-center gap-1 whitespace-nowrap rounded-[12px] border px-2.5 py-2 text-[12.5px] font-medium shadow-[0_1px_2px_rgba(0,0,0,0.02)] transition-colors ${
+                audioUrlOpen
+                  ? 'border-[#111111] bg-[#111111] text-white'
+                  : 'border-black/[0.08] bg-white/85 text-[#111111] hover:border-black/20 hover:bg-white'
+              }`}
+            >
+              <Link2 className="h-3.5 w-3.5 shrink-0" strokeWidth={2} />
+              <span>{isZh ? '音频直链' : 'Audio URL'}</span>
+            </button>
+          </div>
+
+          {audioUrlOpen && (
+            <div className="flex items-center gap-1.5">
+              <EditorInput
+                type="url"
+                value={audioUrlDraft}
+                placeholder={isZh ? '粘贴音频直链 https://...' : 'Paste audio URL https://...'}
+                onChange={(e) => {
+                  setAudioUrlDraft(e.target.value);
+                  if (error) setError(null);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    applyAudioUrl();
+                  } else if (e.key === 'Escape') {
+                    setAudioUrlOpen(false);
+                    setAudioUrlDraft('');
+                  }
+                }}
+                className="min-w-0 flex-1 py-1.5 text-[12px]"
+              />
+              <button
+                type="button"
+                onClick={applyAudioUrl}
+                className="h-[34px] shrink-0 cursor-pointer rounded-[10px] bg-[#111111] px-2.5 text-[11.5px] font-medium text-white transition-opacity hover:opacity-85"
+              >
+                {isZh ? '使用' : 'Apply'}
+              </button>
+            </div>
+          )}
         </>
       )}
 

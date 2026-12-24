@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { Loader2, Upload, X } from 'lucide-react';
+import { Loader2 } from 'lucide-react';
 import {
+  EditorAssetInput,
   EditorField,
   EditorInput,
   EditorTextarea,
@@ -117,78 +118,63 @@ export function LinkEditor({
         />
       </EditorField>
 
-      <div className="space-y-2 pt-0.5">
-        <div className="flex items-center gap-1.5">
-          <input
-            ref={iconFileRef}
-            type="file"
-            accept="image/*"
-            className="hidden"
-            onChange={(e) => {
-              void handleUpload('iconUrl', e.target.files?.[0]);
-              e.target.value = '';
-            }}
-          />
-          <button
-            type="button"
-            onClick={() => iconFileRef.current?.click()}
+      <div className="space-y-3 pt-0.5">
+        <input
+          ref={iconFileRef}
+          type="file"
+          accept="image/*"
+          className="hidden"
+          onChange={(e) => {
+            void handleUpload('iconUrl', e.target.files?.[0]);
+            e.target.value = '';
+          }}
+        />
+        <EditorField label={isZh ? '自定义图标' : 'Custom icon'}>
+          <EditorAssetInput
+            value={data.iconUrl ?? ''}
+            placeholder={isZh ? 'https://... 或点击右侧上传' : 'https://... or upload'}
+            uploading={uploadingField === 'iconUrl'}
             disabled={uploadingField !== null}
-            className="flex h-8 min-w-0 flex-1 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-[10px] bg-black/[0.045] px-2.5 text-[11.5px] font-medium text-[#222222] transition-colors hover:bg-black/[0.08] disabled:opacity-50"
-          >
-            {uploadingField === 'iconUrl' ? (
-              <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
-            ) : (
-              <Upload className="h-3.5 w-3.5 shrink-0" />
-            )}
-            <span>{isZh ? '上传图标' : 'Upload icon'}</span>
-          </button>
-          {data.iconUrl && (
-            <button
-              type="button"
-              aria-label={isZh ? '清除图标' : 'Clear icon'}
-              onClick={() => onChange({ ...data, iconUrl: undefined })}
-              className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-[10px] bg-black/[0.045] text-[#666666] transition-colors hover:bg-black/[0.08] hover:text-[#111111]"
-            >
-              <X className="h-3.5 w-3.5" />
-            </button>
-          )}
-        </div>
+            uploadAriaLabel={isZh ? '上传图标' : 'Upload icon'}
+            clearAriaLabel={isZh ? '清除图标' : 'Clear icon'}
+            onValueChange={(next) => {
+              const trimmed = next.trim();
+              onChange({
+                ...data,
+                iconUrl: trimmed || undefined,
+                ...(trimmed ? { iconFit: 'cover' as const } : {}),
+              });
+            }}
+            onUploadClick={() => iconFileRef.current?.click()}
+            onClear={() => onChange({ ...data, iconUrl: undefined })}
+          />
+        </EditorField>
 
-        <div className="flex items-center gap-1.5">
-          <input
-            ref={thumbFileRef}
-            type="file"
-            accept="image/*"
-            className="hidden"
-            onChange={(e) => {
-              void handleUpload('thumbnail', e.target.files?.[0]);
-              e.target.value = '';
-            }}
-          />
-          <button
-            type="button"
-            onClick={() => thumbFileRef.current?.click()}
+        <input
+          ref={thumbFileRef}
+          type="file"
+          accept="image/*"
+          className="hidden"
+          onChange={(e) => {
+            void handleUpload('thumbnail', e.target.files?.[0]);
+            e.target.value = '';
+          }}
+        />
+        <EditorField label={isZh ? '自定义封面' : 'Custom cover'}>
+          <EditorAssetInput
+            value={data.thumbnail ?? ''}
+            placeholder={isZh ? 'https://... 或点击右侧上传' : 'https://... or upload'}
+            uploading={uploadingField === 'thumbnail'}
             disabled={uploadingField !== null}
-            className="flex h-8 min-w-0 flex-1 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-[10px] bg-black/[0.045] px-2.5 text-[11.5px] font-medium text-[#222222] transition-colors hover:bg-black/[0.08] disabled:opacity-50"
-          >
-            {uploadingField === 'thumbnail' ? (
-              <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
-            ) : (
-              <Upload className="h-3.5 w-3.5 shrink-0" />
-            )}
-            <span>{isZh ? '上传封面' : 'Upload cover'}</span>
-          </button>
-          {data.thumbnail && (
-            <button
-              type="button"
-              aria-label={isZh ? '清除封面' : 'Clear cover'}
-              onClick={() => onChange({ ...data, thumbnail: undefined })}
-              className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-[10px] bg-black/[0.045] text-[#666666] transition-colors hover:bg-black/[0.08] hover:text-[#111111]"
-            >
-              <X className="h-3.5 w-3.5" />
-            </button>
-          )}
-        </div>
+            uploadAriaLabel={isZh ? '上传封面' : 'Upload cover'}
+            clearAriaLabel={isZh ? '清除封面' : 'Clear cover'}
+            onValueChange={(next) =>
+              onChange({ ...data, thumbnail: next.trim() || undefined })
+            }
+            onUploadClick={() => thumbFileRef.current?.click()}
+            onClear={() => onChange({ ...data, thumbnail: undefined })}
+          />
+        </EditorField>
       </div>
     </div>
   );

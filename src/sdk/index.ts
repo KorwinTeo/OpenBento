@@ -11,6 +11,7 @@ export { ActionPill, type ActionPillTone } from './primitives/ActionPill';
 export { StatPill } from './primitives/StatPill';
 export { MediaSlot } from './primitives/MediaSlot';
 export {
+  EditorAssetInput,
   EditorField,
   EditorInput,
   EditorTextarea,

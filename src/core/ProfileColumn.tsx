@@ -1,6 +1,8 @@
 import { useLayoutEffect, useRef, useState, type ChangeEvent } from 'react';
-import { Upload } from 'lucide-react';
+import { Link2, Upload } from 'lucide-react';
+import { useI18n } from '../i18n';
 import type { ProfileData } from '../sdk';
+import { normalizeMediaUrl } from '../widgets/media/mediaUrl';
 
 interface ProfileColumnProps {
   profile: ProfileData;
@@ -15,10 +17,15 @@ export function ProfileColumn({
   editMode = false,
   onUpdateProfile,
 }: ProfileColumnProps) {
+  const { locale } = useI18n();
+  const isZh = locale === 'zh';
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const bioTextareaRef = useRef<HTMLTextAreaElement | null>(null);
   const bioViewRef = useRef<HTMLDivElement | null>(null);
   const [bioClipped, setBioClipped] = useState(false);
+  const [avatarUrlOpen, setAvatarUrlOpen] = useState(false);
+  const [avatarUrlDraft, setAvatarUrlDraft] = useState('');
+  const [avatarUrlError, setAvatarUrlError] = useState<string | null>(null);
 
   useLayoutEffect(() => {
     if (editMode) {
@@ -80,6 +87,37 @@ export function ProfileColumn({
     e.target.value = '';
   };
 
+  const toggleAvatarUrl = () => {
+    if (avatarUrlOpen) {
+      setAvatarUrlOpen(false);
+      setAvatarUrlError(null);
+      return;
+    }
+    const existing = profile.avatar ?? '';
+    setAvatarUrlDraft(
+      /^https?:\/\//i.test(existing) || (existing.startsWith('/') && !existing.startsWith('//'))
+        ? existing
+        : '',
+    );
+    setAvatarUrlError(null);
+    setAvatarUrlOpen(true);
+  };
+
+  const applyAvatarUrl = () => {
+    const normalized = normalizeMediaUrl(avatarUrlDraft);
+    if (!normalized) {
+      setAvatarUrlError(
+        isZh
+          ? '请输入有效的 http(s):// 图片链接'
+          : 'Please enter a valid http(s):// image URL',
+      );
+      return;
+    }
+    onUpdateProfile?.({ avatar: normalized });
+    setAvatarUrlError(null);
+    setAvatarUrlOpen(false);
+  };
+
   const avatarSizeClass = forceMobile
     ? 'h-[116px] w-[116px]'
     : 'h-[120px] w-[120px] lg:h-[176px] lg:w-[176px]';
@@ -93,34 +131,84 @@ export function ProfileColumn({
       }
     >
       {editMode ? (
-        <div className="relative shrink-0">
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept="image/*"
-            onChange={handleFileChange}
-            className="hidden"
-          />
-          <button
-            type="button"
-            aria-label="Upload avatar"
-            title="Click to upload avatar"
-            onClick={() => fileInputRef.current?.click()}
-            className={`group relative cursor-pointer overflow-hidden rounded-full ring-1 ring-black/6 focus:outline-none focus-visible:ring-2 focus-visible:ring-black/25 ${avatarSizeClass}`}
-          >
-            <img
-              src={profile.avatar}
-              alt={profile.name}
-              width={176}
-              height={176}
-              fetchPriority="high"
-              decoding="async"
-              className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+        <div className="w-full shrink-0 space-y-2.5">
+          <div className="relative inline-block shrink-0">
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/*"
+              onChange={handleFileChange}
+              className="hidden"
             />
-            <span className="absolute inset-0 flex items-center justify-center bg-black/45 opacity-0 backdrop-blur-[2px] transition-opacity duration-200 group-hover:opacity-100">
-              <Upload className="h-7 w-7 text-white" strokeWidth={1.9} />
-            </span>
-          </button>
+            <button
+              type="button"
+              aria-label="Upload avatar"
+              title="Click to upload avatar"
+              onClick={() => fileInputRef.current?.click()}
+              className={`group relative cursor-pointer overflow-hidden rounded-full ring-1 ring-black/6 focus:outline-none focus-visible:ring-2 focus-visible:ring-black/25 ${avatarSizeClass}`}
+            >
+              <img
+                src={profile.avatar}
+                alt={profile.name}
+                width={176}
+                height={176}
+                fetchPriority="high"
+                decoding="async"
+                className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+              />
+              <span className="absolute inset-0 flex items-center justify-center bg-black/45 opacity-0 backdrop-blur-[2px] transition-opacity duration-200 group-hover:opacity-100">
+                <Upload className="h-7 w-7 text-white" strokeWidth={1.9} />
+              </span>
+            </button>
+            <button
+              type="button"
+              aria-label={isZh ? '使用头像链接' : 'Use avatar URL'}
+              title={isZh ? '使用头像链接' : 'Use avatar URL'}
+              onClick={toggleAvatarUrl}
+              className={`absolute right-1 bottom-1 flex h-8 w-8 cursor-pointer items-center justify-center rounded-full shadow-sm ring-1 transition-colors ${
+                avatarUrlOpen
+                  ? 'bg-[#111111] text-white ring-[#111111]'
+                  : 'bg-white text-[#111111] ring-black/10 hover:bg-[#F5F5F4]'
+              }`}
+            >
+              <Link2 className="h-3.5 w-3.5" strokeWidth={2} />
+            </button>
+          </div>
+          {avatarUrlOpen && (
+            <div className="space-y-1.5">
+              <div className="flex items-center gap-1.5">
+                <input
+                  type="url"
+                  value={avatarUrlDraft}
+                  placeholder={isZh ? '粘贴头像链接 https://...' : 'Paste avatar URL https://...'}
+                  onChange={(e) => {
+                    setAvatarUrlDraft(e.target.value);
+                    if (avatarUrlError) setAvatarUrlError(null);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      applyAvatarUrl();
+                    } else if (e.key === 'Escape') {
+                      setAvatarUrlOpen(false);
+                      setAvatarUrlError(null);
+                    }
+                  }}
+                  className="min-w-0 flex-1 rounded-[10px] border border-black/[0.08] bg-white/90 px-2.5 py-1.5 text-[12px] text-[#111111] shadow-[0_1px_2px_rgba(0,0,0,0.02)] placeholder:text-[#A3A3A3] focus:border-black/20 focus:bg-white focus:outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={applyAvatarUrl}
+                  className="h-[32px] shrink-0 cursor-pointer rounded-[10px] bg-[#111111] px-2.5 text-[11.5px] font-medium text-white transition-opacity hover:opacity-85"
+                >
+                  {isZh ? '应用' : 'Apply'}
+                </button>
+              </div>
+              {avatarUrlError && (
+                <p className="text-[11px] text-red-600">{avatarUrlError}</p>
+              )}
+            </div>
+          )}
         </div>
       ) : (
         <img

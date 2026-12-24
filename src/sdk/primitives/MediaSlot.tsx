@@ -41,7 +41,9 @@ export function MediaSlot({
   const videoRef = externalVideoRef ?? internalVideoRef;
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [hovering, setHovering] = useState(false);
-  const [inView, setInView] = useState(true);
+  const [inView, setInView] = useState(
+    () => typeof IntersectionObserver === 'undefined',
+  );
 
   useEffect(() => {
     if (!video || !autoPlayVideo) return;
@@ -120,7 +122,6 @@ export function MediaSlot({
           ref={videoRef}
           src={video}
           poster={src || undefined}
-          autoPlay
           muted={muted}
           loop
           playsInline
