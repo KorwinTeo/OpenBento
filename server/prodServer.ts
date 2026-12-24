@@ -107,6 +107,10 @@ const apiRateLimiter = createRateLimiter({
   windowMs: 60_000,
   max: Number.isFinite(rateLimitMax) && rateLimitMax > 0 ? rateLimitMax : 60,
 });
+const imageProxyRateLimiter = createRateLimiter({
+  windowMs: 60_000,
+  max: 600,
+});
 
 const uploadsStatic = createUploadsStaticHandler(uploadsDir);
 const uploadHandler = createUploadHandler(uploadsDir);
@@ -151,7 +155,12 @@ const server = http.createServer((req, res) => {
     }
 
     if (pathname.startsWith('/__bento/')) {
-      const rl = apiRateLimiter.check(getClientIp(req));
+      const isShelfImageProxy =
+        pathname === '/__bento/shelf' &&
+        req.method === 'GET' &&
+        reqUrl.searchParams.has('img');
+      const limiter = isShelfImageProxy ? imageProxyRateLimiter : apiRateLimiter;
+      const rl = limiter.check(getClientIp(req));
       if (!rl.allowed) {
         res.statusCode = 429;
         res.setHeader('Retry-After', String(rl.retryAfterSec));

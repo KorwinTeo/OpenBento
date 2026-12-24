@@ -1,4 +1,8 @@
+import crypto from 'node:crypto';
+import fs from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import os from 'node:os';
+import path from 'node:path';
 import {
   fetchAllowedImage,
   fetchBinaryWithProxy,
@@ -35,6 +39,136 @@ export {
 const SEARCH_CACHE_TTL_MS = 60_000;
 const SEARCH_CACHE_MAX = 100;
 const searchCache = new Map<string, { ts: number; results: ShelfSearchResult[] }>();
+
+interface CachedImage {
+  status: number;
+  contentType: string;
+  body: Buffer;
+}
+
+const IMG_MEM_MAX = 200;
+const IMG_MEM_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
+const IMG_DISK_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
+const IMG_MAX_CACHE_BYTES = 2 * 1024 * 1024; // 2 MB
+const IMG_CACHE_MAX_AGE_SEC = 604800; // 7 days
+const IMG_DISK_DIR = path.join(os.tmpdir(), 'openbento-shelf-cache');
+const MAX_CONCURRENT_IMAGE_FETCHES = 4;
+
+const imgMemCache = new Map<string, { ts: number; value: CachedImage }>();
+const inFlightImages = new Map<string, Promise<CachedImage>>();
+let activeImageFetches = 0;
+const imageFetchQueue: Array<() => void> = [];
+
+function getImageCacheKey(url: string): string {
+  return crypto.createHash('sha256').update(url).digest('hex');
+}
+
+function getMemCachedImage(key: string): CachedImage | null {
+  const entry = imgMemCache.get(key);
+  if (!entry) return null;
+  if (Date.now() - entry.ts > IMG_MEM_TTL_MS) {
+    imgMemCache.delete(key);
+    return null;
+  }
+  // Refresh LRU order
+  imgMemCache.delete(key);
+  imgMemCache.set(key, entry);
+  return entry.value;
+}
+
+function setMemCachedImage(key: string, value: CachedImage): void {
+  if (value.body.byteLength > IMG_MAX_CACHE_BYTES) return;
+  if (imgMemCache.size >= IMG_MEM_MAX) {
+    const oldestKey = imgMemCache.keys().next().value;
+    if (oldestKey !== undefined) imgMemCache.delete(oldestKey);
+  }
+  imgMemCache.set(key, { ts: Date.now(), value });
+}
+
+function getDiskCachedImage(key: string): CachedImage | null {
+  try {
+    const metaPath = path.join(IMG_DISK_DIR, `${key}.meta.json`);
+    const binPath = path.join(IMG_DISK_DIR, `${key}.bin`);
+    if (!fs.existsSync(metaPath) || !fs.existsSync(binPath)) return null;
+    const meta = JSON.parse(fs.readFileSync(metaPath, 'utf8')) as {
+      contentType?: string;
+      ts?: number;
+    };
+    if (!meta.contentType || typeof meta.ts !== 'number') return null;
+    if (Date.now() - meta.ts > IMG_DISK_TTL_MS) return null;
+    const body = fs.readFileSync(binPath);
+    return { status: 200, contentType: meta.contentType, body };
+  } catch {
+    return null;
+  }
+}
+
+function setDiskCachedImage(key: string, value: CachedImage): void {
+  if (value.body.byteLength > IMG_MAX_CACHE_BYTES) return;
+  try {
+    fs.mkdirSync(IMG_DISK_DIR, { recursive: true });
+    const metaPath = path.join(IMG_DISK_DIR, `${key}.meta.json`);
+    const binPath = path.join(IMG_DISK_DIR, `${key}.bin`);
+    fs.writeFileSync(binPath, value.body);
+    fs.writeFileSync(
+      metaPath,
+      JSON.stringify({ contentType: value.contentType, ts: Date.now() }),
+      'utf8',
+    );
+  } catch {
+    // Gracefully degrade to memory-only cache if disk is unavailable
+  }
+}
+
+function runWithImageFetchLimit<T>(fn: () => Promise<T>): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const start = () => {
+      activeImageFetches += 1;
+      fn()
+        .then(resolve, reject)
+        .finally(() => {
+          activeImageFetches -= 1;
+          const next = imageFetchQueue.shift();
+          if (next) next();
+        });
+    };
+    if (activeImageFetches < MAX_CONCURRENT_IMAGE_FETCHES) {
+      start();
+    } else {
+      imageFetchQueue.push(start);
+    }
+  });
+}
+
+async function fetchShelfImageUpstream(
+  imgParam: string,
+  hostname: string,
+): Promise<CachedImage> {
+  if (isDoubanImageHost(hostname)) {
+    return fetchAllowedImage(imgParam, {
+      isAllowedHost: isAllowedShelfImageHost,
+      userAgent: DESKTOP_UA,
+      referer: 'https://www.douban.com/',
+      timeoutMs: 8000,
+    });
+  }
+
+  if (isBangumiImageHost(hostname)) {
+    try {
+      return await fetchBinaryWithProxy(imgParam, 8000, 10 * 1024 * 1024);
+    } catch {
+      return fetchAllowedImage(imgParam, {
+        isAllowedHost: isAllowedShelfImageHost,
+        userAgent: DESKTOP_UA,
+        referer: 'https://bgm.tv/',
+        timeoutMs: 8000,
+      });
+    }
+  }
+
+  // image.tmdb.org
+  return fetchBinaryWithProxy(imgParam, 8000, 10 * 1024 * 1024);
+}
 
 function getCachedSearch(key: string): ShelfSearchResult[] | null {
   const entry = searchCache.get(key);
@@ -156,37 +290,38 @@ export async function handleShelfRequest(
         return;
       }
 
-      if (isDoubanImageHost(target.hostname)) {
-        const fetched = await fetchAllowedImage(imgParam, {
-          isAllowedHost: isAllowedShelfImageHost,
-          userAgent: DESKTOP_UA,
-          referer: 'https://www.douban.com/',
-          timeoutMs: 8000,
-        });
-        sendSafeMediaResponse(res, fetched);
+      const cacheKey = getImageCacheKey(imgParam);
+      const memHit = getMemCachedImage(cacheKey);
+      if (memHit) {
+        sendSafeMediaResponse(res, memHit, { maxAge: IMG_CACHE_MAX_AGE_SEC });
         return;
       }
 
-      if (isBangumiImageHost(target.hostname)) {
-        try {
-          const fetched = await fetchBinaryWithProxy(imgParam, 8000, 10 * 1024 * 1024);
-          sendSafeMediaResponse(res, fetched);
-          return;
-        } catch {
-          const fetched = await fetchAllowedImage(imgParam, {
-            isAllowedHost: isAllowedShelfImageHost,
-            userAgent: DESKTOP_UA,
-            referer: 'https://bgm.tv/',
-            timeoutMs: 8000,
-          });
-          sendSafeMediaResponse(res, fetched);
-          return;
-        }
+      const diskHit = getDiskCachedImage(cacheKey);
+      if (diskHit) {
+        setMemCachedImage(cacheKey, diskHit);
+        sendSafeMediaResponse(res, diskHit, { maxAge: IMG_CACHE_MAX_AGE_SEC });
+        return;
       }
 
-      // image.tmdb.org
-      const fetched = await fetchBinaryWithProxy(imgParam, 8000, 10 * 1024 * 1024);
-      sendSafeMediaResponse(res, fetched);
+      let pending = inFlightImages.get(cacheKey);
+      if (!pending) {
+        pending = runWithImageFetchLimit(() =>
+          fetchShelfImageUpstream(imgParam, target.hostname),
+        ).then((fetched) => {
+          if (fetched.status >= 200 && fetched.status < 300) {
+            setMemCachedImage(cacheKey, fetched);
+            setDiskCachedImage(cacheKey, fetched);
+          }
+          return fetched;
+        }).finally(() => {
+          inFlightImages.delete(cacheKey);
+        });
+        inFlightImages.set(cacheKey, pending);
+      }
+
+      const fetched = await pending;
+      sendSafeMediaResponse(res, fetched, { maxAge: IMG_CACHE_MAX_AGE_SEC });
     } catch (err) {
       if (!res.headersSent) {
         const statusCode = (err as { statusCode?: number })?.statusCode;
