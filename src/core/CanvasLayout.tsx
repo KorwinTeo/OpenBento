@@ -14,13 +14,19 @@ import { useI18n } from '../i18n';
 import { getLocalizedWidgetMeta } from '../i18n/widgetMeta';
 import { ProfileColumn } from './ProfileColumn';
 import { BentoGrid } from './BentoGrid';
-import { PreviewDock, type PreviewMode } from './PreviewDock';
+import type { PreviewMode } from './PreviewDock';
 import {
   compactSectionVertically,
   normalizeSectionPositions,
   placeItemWithCollision,
 } from './editor/gridLayout';
 import { createWidgetFromUrl } from './editor/resolveSocialLink';
+
+const PreviewDock = lazy(() =>
+  import('./PreviewDock').then((m) => ({
+    default: m.PreviewDock,
+  })),
+);
 
 const WidgetMarketplaceModal = lazy(() =>
   import('./editor/WidgetMarketplaceModal').then((m) => ({
@@ -506,22 +512,24 @@ export function CanvasLayout({ config }: CanvasLayoutProps) {
       )}
 
       {showPreviewDock && (
-        <PreviewDock
-          mode={previewMode}
-          editMode={activeEditMode}
-          isDirty={isDirty}
-          isSaving={isSaving}
-          canSaveToDisk={canSaveToDisk}
-          isAddingLink={isAddingLink}
-          onChangeMode={handleChangeMode}
-          onToggleEdit={handleToggleEdit}
-          onCopyLink={handleCopyLink}
-          onSave={handleSave}
-          onReset={handleReset}
-          onAddFromUrl={handleAddFromUrl}
-          onQuickAdd={handleQuickAdd}
-          onOpenMarketplace={() => setMarketplaceOpen(true)}
-        />
+        <Suspense fallback={null}>
+          <PreviewDock
+            mode={previewMode}
+            editMode={activeEditMode}
+            isDirty={isDirty}
+            isSaving={isSaving}
+            canSaveToDisk={canSaveToDisk}
+            isAddingLink={isAddingLink}
+            onChangeMode={handleChangeMode}
+            onToggleEdit={handleToggleEdit}
+            onCopyLink={handleCopyLink}
+            onSave={handleSave}
+            onReset={handleReset}
+            onAddFromUrl={handleAddFromUrl}
+            onQuickAdd={handleQuickAdd}
+            onOpenMarketplace={() => setMarketplaceOpen(true)}
+          />
+        </Suspense>
       )}
 
       <Suspense fallback={null}>

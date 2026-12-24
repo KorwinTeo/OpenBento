@@ -6,9 +6,9 @@
     background-color: var(--bento-canvas);
     color: var(--bento-ink);
     font-family:
-      'Inter',
       -apple-system,
       BlinkMacSystemFont,
+      'Segoe UI',
       'PingFang SC',
       'Hiragino Sans GB',
       'Microsoft YaHei',
