@@ -113,10 +113,8 @@ export function MediaView({ data, tone = 'white' }: WidgetViewProps<MediaWidgetD
   const [lightboxOpen, setLightboxOpen] = useState(false);
   const [lightboxControlsVisible, setLightboxControlsVisible] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0);
-  const [loadedSlides, setLoadedSlides] = useState<Set<number>>(() => new Set([0]));
   const [hovering, setHovering] = useState(false);
   const cardVideoRef = useRef<HTMLVideoElement | null>(null);
-
   const slides =
     data.slides && data.slides.length > 0 ? data.slides : null;
   const isCarousel = Boolean(!data.video && slides && slides.length > 1);
@@ -128,20 +126,25 @@ export function MediaView({ data, tone = 'white' }: WidgetViewProps<MediaWidgetD
   const displayUrl = currentSlide ? (currentSlide.url || data.url) : data.url;
   const showCardCaption = Boolean(displayCaption && (data.showCaption ?? true));
 
+  const [loadedSlides, setLoadedSlides] = useState<Set<string>>(() =>
+    slides?.[0]?.image ? new Set([slides[0].image]) : new Set(),
+  );
+
   useEffect(() => {
-    if (!isCarousel || slideCount <= 1) return;
-    const nextIdx = (safeIndex + 1) % slideCount;
+    if (!isCarousel || !slides || slideCount <= 1) return;
+    const currentUrl = slides[safeIndex]?.image;
+    const nextUrl = slides[(safeIndex + 1) % slideCount]?.image;
     const shouldPrefetchNext = hovering || lightboxOpen || safeIndex > 0;
     setLoadedSlides((prev) => {
-      if (prev.has(safeIndex) && (!shouldPrefetchNext || prev.has(nextIdx))) {
-        return prev;
-      }
+      const hasCurrent = !currentUrl || prev.has(currentUrl);
+      const hasNext = !shouldPrefetchNext || !nextUrl || prev.has(nextUrl);
+      if (hasCurrent && hasNext) return prev;
       const next = new Set(prev);
-      next.add(safeIndex);
-      if (shouldPrefetchNext) next.add(nextIdx);
+      if (currentUrl) next.add(currentUrl);
+      if (shouldPrefetchNext && nextUrl) next.add(nextUrl);
       return next;
     });
-  }, [isCarousel, slideCount, safeIndex, hovering, lightboxOpen]);
+  }, [isCarousel, slides, slideCount, safeIndex, hovering, lightboxOpen]);
 
   useEffect(() => {
     if (!isCarousel || slideCount <= 1) return;
@@ -227,7 +230,7 @@ export function MediaView({ data, tone = 'white' }: WidgetViewProps<MediaWidgetD
               isContain ? 'flex items-center justify-center p-3.5' : ''
             } ${active ? 'z-[1] opacity-100' : 'pointer-events-none z-0 opacity-0'}`}
           >
-            {idx === safeIndex || loadedSlides.has(idx) ? (
+            {idx === safeIndex || loadedSlides.has(slide.image) ? (
               <img
                 src={slide.image}
                 alt={slide.caption ?? ''}

@@ -4,10 +4,10 @@ import {
   EditorAssetInput,
   EditorField,
   EditorInput,
+  normalizeMediaUrl,
   type WidgetEditorProps,
 } from '../../sdk';
 import { useI18n } from '../../i18n';
-import { normalizeMediaUrl } from '../media/mediaUrl';
 import { fetchMusicData, isDirectAudioUrl, isMusicUrl } from './fetchMusicData';
 import type { MusicPlayMode, MusicWidgetData } from './types';
 

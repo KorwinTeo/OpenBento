@@ -130,24 +130,36 @@ export function LinkEditor({
           }}
         />
         <EditorField label={isZh ? '自定义图标' : 'Custom icon'}>
-          <EditorAssetInput
-            value={data.iconUrl ?? ''}
-            placeholder={isZh ? 'https://... 或点击右侧上传' : 'https://... or upload'}
-            uploading={uploadingField === 'iconUrl'}
-            disabled={uploadingField !== null}
-            uploadAriaLabel={isZh ? '上传图标' : 'Upload icon'}
-            clearAriaLabel={isZh ? '清除图标' : 'Clear icon'}
-            onValueChange={(next) => {
-              const trimmed = next.trim();
-              onChange({
-                ...data,
-                iconUrl: trimmed || undefined,
-                ...(trimmed ? { iconFit: 'cover' as const } : {}),
-              });
-            }}
-            onUploadClick={() => iconFileRef.current?.click()}
-            onClear={() => onChange({ ...data, iconUrl: undefined })}
-          />
+          <div className="space-y-2">
+            {data.iconUrl && (
+              <div className="h-8 w-8 overflow-hidden rounded-[8px] bg-black/10 ring-1 ring-black/[0.06]">
+                <img
+                  key={data.iconUrl}
+                  src={data.iconUrl}
+                  alt=""
+                  className="h-full w-full object-cover"
+                />
+              </div>
+            )}
+            <EditorAssetInput
+              value={data.iconUrl ?? ''}
+              placeholder={isZh ? 'https://... 或点击右侧上传' : 'https://... or upload'}
+              uploading={uploadingField === 'iconUrl'}
+              disabled={uploadingField !== null}
+              uploadAriaLabel={isZh ? '上传图标' : 'Upload icon'}
+              clearAriaLabel={isZh ? '清除图标' : 'Clear icon'}
+              onValueChange={(next) => {
+                const trimmed = next.trim();
+                onChange({
+                  ...data,
+                  iconUrl: trimmed || undefined,
+                  ...(trimmed ? { iconFit: 'cover' as const } : {}),
+                });
+              }}
+              onUploadClick={() => iconFileRef.current?.click()}
+              onClear={() => onChange({ ...data, iconUrl: undefined })}
+            />
+          </div>
         </EditorField>
 
         <input
@@ -161,19 +173,31 @@ export function LinkEditor({
           }}
         />
         <EditorField label={isZh ? '自定义封面' : 'Custom cover'}>
-          <EditorAssetInput
-            value={data.thumbnail ?? ''}
-            placeholder={isZh ? 'https://... 或点击右侧上传' : 'https://... or upload'}
-            uploading={uploadingField === 'thumbnail'}
-            disabled={uploadingField !== null}
-            uploadAriaLabel={isZh ? '上传封面' : 'Upload cover'}
-            clearAriaLabel={isZh ? '清除封面' : 'Clear cover'}
-            onValueChange={(next) =>
-              onChange({ ...data, thumbnail: next.trim() || undefined })
-            }
-            onUploadClick={() => thumbFileRef.current?.click()}
-            onClear={() => onChange({ ...data, thumbnail: undefined })}
-          />
+          <div className="space-y-2">
+            {data.thumbnail && (
+              <div className="h-12 w-20 overflow-hidden rounded-[8px] bg-black/10 ring-1 ring-black/[0.06]">
+                <img
+                  key={data.thumbnail}
+                  src={data.thumbnail}
+                  alt=""
+                  className="h-full w-full object-cover"
+                />
+              </div>
+            )}
+            <EditorAssetInput
+              value={data.thumbnail ?? ''}
+              placeholder={isZh ? 'https://... 或点击右侧上传' : 'https://... or upload'}
+              uploading={uploadingField === 'thumbnail'}
+              disabled={uploadingField !== null}
+              uploadAriaLabel={isZh ? '上传封面' : 'Upload cover'}
+              clearAriaLabel={isZh ? '清除封面' : 'Clear cover'}
+              onValueChange={(next) =>
+                onChange({ ...data, thumbnail: next.trim() || undefined })
+              }
+              onUploadClick={() => thumbFileRef.current?.click()}
+              onClear={() => onChange({ ...data, thumbnail: undefined })}
+            />
+          </div>
         </EditorField>
       </div>
     </div>

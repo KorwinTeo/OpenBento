@@ -17,5 +17,11 @@ export {
   EditorTextarea,
 } from './primitives/EditorControls';
 export { extractUrlFromText } from './utils/extractUrl';
+export {
+  detectMediaKindFromUrl,
+  isExternalMediaUrl,
+  normalizeMediaUrl,
+  type MediaUrlKind,
+} from './utils/mediaUrl';
 export { uploadImageFile } from './utils/uploadFile';
 export { copyToClipboard } from './utils/clipboard';

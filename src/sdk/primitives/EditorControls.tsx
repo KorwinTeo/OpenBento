@@ -1,11 +1,7 @@
-import type {
-  ChangeEvent,
-  InputHTMLAttributes,
-  ReactNode,
-  TextareaHTMLAttributes,
-} from 'react';
+import { useEffect, useState, type ChangeEvent, type InputHTMLAttributes, type ReactNode, type TextareaHTMLAttributes } from 'react';
 import { Loader2, Upload, X } from 'lucide-react';
 import { extractUrlFromText } from '../utils/extractUrl';
+import { normalizeMediaUrl } from '../utils/mediaUrl';
 
 export function EditorField({
   label,
@@ -85,8 +81,6 @@ export function EditorTextarea({
   );
 }
 
-const UNSAFE_ASSET_SCHEME_RE = /^\s*(javascript:|data:text\/html)/i;
-
 export interface EditorAssetInputProps {
   value: string;
   placeholder: string;
@@ -110,43 +104,86 @@ export function EditorAssetInput({
   onUploadClick,
   onClear,
 }: EditorAssetInputProps) {
+  const [draft, setDraft] = useState(value);
+  const [invalid, setInvalid] = useState(false);
+
+  useEffect(() => {
+    setDraft(value);
+    setInvalid(false);
+  }, [value]);
+
+  const handleChange = (e: ChangeEvent<HTMLInputElement>) => {
+    const next = e.target.value;
+    setDraft(next);
+    const trimmed = next.trim();
+    if (!trimmed) {
+      setInvalid(false);
+      onValueChange('');
+      return;
+    }
+    const normalized = normalizeMediaUrl(trimmed);
+    if (normalized) {
+      setInvalid(false);
+      onValueChange(normalized);
+    }
+  };
+
+  const handleBlur = () => {
+    const trimmed = draft.trim();
+    if (trimmed && !normalizeMediaUrl(trimmed)) {
+      setInvalid(true);
+    } else {
+      setInvalid(false);
+    }
+  };
+
   return (
-    <div className="flex items-center gap-1.5">
-      <EditorInput
-        type="url"
-        value={value}
-        placeholder={placeholder}
-        onChange={(e) => {
-          const next = e.target.value;
-          if (UNSAFE_ASSET_SCHEME_RE.test(next)) return;
-          onValueChange(next);
-        }}
-        className="min-w-0 flex-1 text-[12.5px]"
-      />
-      <button
-        type="button"
-        onClick={onUploadClick}
-        disabled={disabled || uploading}
-        aria-label={uploadAriaLabel}
-        title={uploadAriaLabel}
-        className="flex h-[38px] w-[38px] shrink-0 cursor-pointer items-center justify-center rounded-[12px] border border-black/[0.08] bg-white/85 text-[#525252] shadow-[0_1px_2px_rgba(0,0,0,0.02)] transition-colors hover:border-black/20 hover:bg-white hover:text-[#111111] disabled:cursor-wait disabled:opacity-50"
-      >
-        {uploading ? (
-          <Loader2 className="h-3.5 w-3.5 animate-spin" />
-        ) : (
-          <Upload className="h-3.5 w-3.5" />
-        )}
-      </button>
-      {value && onClear && (
+    <div className="space-y-1">
+      <div className="flex items-center gap-1.5">
+        <EditorInput
+          type="url"
+          value={draft}
+          placeholder={placeholder}
+          onChange={handleChange}
+          onBlur={handleBlur}
+          className={`min-w-0 flex-1 text-[12.5px] ${
+            invalid ? 'border-red-300 focus:border-red-400' : ''
+          }`}
+        />
         <button
           type="button"
-          onClick={onClear}
-          aria-label={clearAriaLabel ?? 'Clear'}
-          title={clearAriaLabel ?? 'Clear'}
-          className="flex h-[38px] w-[38px] shrink-0 cursor-pointer items-center justify-center rounded-[12px] border border-black/[0.08] bg-white/85 text-[#666666] shadow-[0_1px_2px_rgba(0,0,0,0.02)] transition-colors hover:border-black/20 hover:bg-white hover:text-[#111111]"
+          onClick={onUploadClick}
+          disabled={disabled || uploading}
+          aria-label={uploadAriaLabel}
+          title={uploadAriaLabel}
+          className="flex h-[38px] w-[38px] shrink-0 cursor-pointer items-center justify-center rounded-[12px] border border-black/[0.08] bg-white/85 text-[#525252] shadow-[0_1px_2px_rgba(0,0,0,0.02)] transition-colors hover:border-black/20 hover:bg-white hover:text-[#111111] disabled:cursor-wait disabled:opacity-50"
         >
-          <X className="h-3.5 w-3.5" />
+          {uploading ? (
+            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+          ) : (
+            <Upload className="h-3.5 w-3.5" />
+          )}
         </button>
+        {(value || draft) && onClear && (
+          <button
+            type="button"
+            onClick={() => {
+              setDraft('');
+              setInvalid(false);
+              onClear();
+            }}
+            aria-label={clearAriaLabel ?? 'Clear'}
+            title={clearAriaLabel ?? 'Clear'}
+            className="flex h-[38px] w-[38px] shrink-0 cursor-pointer items-center justify-center rounded-[12px] border border-black/[0.08] bg-white/85 text-[#666666] shadow-[0_1px_2px_rgba(0,0,0,0.02)] transition-colors hover:border-black/20 hover:bg-white hover:text-[#111111]"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        )}
+      </div>
+      {invalid && (
+        <p className="text-[11px] text-red-600">
+          请输入有效的 http(s):// 链接
+        </p>
       )}
     </div>
   );

@@ -134,6 +134,15 @@ export function MediaEditor({
   const [urlPanelMode, setUrlPanelMode] = useState<null | 'replace' | 'addSlide'>(null);
   const [urlDraft, setUrlDraft] = useState('');
   const [urlKind, setUrlKind] = useState<MediaUrlKind>('image');
+  const [posterDraft, setPosterDraft] = useState(data.video ? (data.image ?? '') : '');
+  const [posterInvalid, setPosterInvalid] = useState(false);
+
+  useEffect(() => {
+    if (data.video) {
+      setPosterDraft(data.image ?? '');
+      setPosterInvalid(false);
+    }
+  }, [data.video, data.image]);
 
   useEffect(() => {
     return () => {
@@ -986,22 +995,40 @@ export function MediaEditor({
             </button>
           </div>
           <EditorField label={isZh ? '封面图链接' : 'Poster image URL'}>
-            <EditorInput
-              type="url"
-              value={data.image ?? ''}
-              placeholder="https://..."
-              onChange={(e) => {
-                const raw = e.target.value;
-                if (!raw.trim()) {
-                  update({ image: undefined });
-                  return;
-                }
-                const normalized = normalizeMediaUrl(raw);
-                if (normalized) {
-                  update({ image: normalized });
-                }
-              }}
-            />
+            <div className="space-y-1">
+              <EditorInput
+                type="url"
+                value={posterDraft}
+                placeholder="https://..."
+                onChange={(e) => {
+                  const raw = e.target.value;
+                  setPosterDraft(raw);
+                  const trimmed = raw.trim();
+                  if (!trimmed) {
+                    setPosterInvalid(false);
+                    update({ image: undefined });
+                    return;
+                  }
+                  const normalized = normalizeMediaUrl(trimmed);
+                  if (normalized) {
+                    setPosterInvalid(false);
+                    update({ image: normalized });
+                  }
+                }}
+                onBlur={() => {
+                  const trimmed = posterDraft.trim();
+                  setPosterInvalid(Boolean(trimmed && !normalizeMediaUrl(trimmed)));
+                }}
+                className={posterInvalid ? 'border-red-300 focus:border-red-400' : ''}
+              />
+              {posterInvalid && (
+                <p className="text-[11px] text-red-600">
+                  {isZh
+                    ? '请输入有效的 http(s):// 图片链接'
+                    : 'Please enter a valid http(s):// image URL'}
+                </p>
+              )}
+            </div>
           </EditorField>
         </>
       )}

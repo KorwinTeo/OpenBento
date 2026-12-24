@@ -84,10 +84,21 @@ function applySecurityHeaders(res: http.ServerResponse): void {
 }
 
 function getClientIp(req: http.IncomingMessage): string {
-  const forwarded = String(req.headers['x-forwarded-for'] || '')
-    .split(',')[0]
-    ?.trim();
-  return forwarded || req.socket.remoteAddress || 'unknown';
+  const trustProxy =
+    process.env.TRUST_PROXY === '1' || process.env.TRUST_PROXY === 'true';
+  if (trustProxy) {
+    const realIp = String(req.headers['x-real-ip'] || '').trim();
+    if (realIp) return realIp;
+    const forwardedParts = String(req.headers['x-forwarded-for'] || '')
+      .split(',')
+      .map((part) => part.trim())
+      .filter(Boolean);
+    if (forwardedParts.length > 0) {
+      // Rightmost entry is appended by the trusted reverse proxy
+      return forwardedParts[forwardedParts.length - 1];
+    }
+  }
+  return req.socket.remoteAddress || 'unknown';
 }
 
 function isAuthorizedAdmin(req: http.IncomingMessage): boolean {

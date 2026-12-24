@@ -47,20 +47,57 @@ interface CachedImage {
 }
 
 const IMG_MEM_MAX = 200;
+const IMG_MEM_MAX_BYTES = 32 * 1024 * 1024; // 32 MB
 const IMG_MEM_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
 const IMG_DISK_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
+const IMG_DISK_MAX_FILES = 200;
 const IMG_MAX_CACHE_BYTES = 2 * 1024 * 1024; // 2 MB
 const IMG_CACHE_MAX_AGE_SEC = 604800; // 7 days
 const IMG_DISK_DIR = path.join(os.tmpdir(), 'openbento-shelf-cache');
 const MAX_CONCURRENT_IMAGE_FETCHES = 4;
+const MAX_IMAGE_QUEUE = 64;
 
 const imgMemCache = new Map<string, { ts: number; value: CachedImage }>();
+let imgMemBytes = 0;
 const inFlightImages = new Map<string, Promise<CachedImage>>();
-let activeImageFetches = 0;
-const imageFetchQueue: Array<() => void> = [];
 
-function getImageCacheKey(url: string): string {
-  return crypto.createHash('sha256').update(url).digest('hex');
+export function createConcurrencyLimiter(maxConcurrent: number, maxQueue: number) {
+  let active = 0;
+  const queue: Array<() => void> = [];
+
+  return function runWithLimit<T>(fn: () => Promise<T>): Promise<T> {
+    return new Promise((resolve, reject) => {
+      const start = () => {
+        active += 1;
+        fn()
+          .then(resolve, reject)
+          .finally(() => {
+            active -= 1;
+            const next = queue.shift();
+            if (next) next();
+          });
+      };
+      if (active < maxConcurrent) {
+        start();
+      } else if (queue.length >= maxQueue) {
+        const err = new Error('Image proxy queue full') as Error & { statusCode?: number };
+        err.statusCode = 503;
+        reject(err);
+      } else {
+        queue.push(start);
+      }
+    });
+  };
+}
+
+const runWithImageFetchLimit = createConcurrencyLimiter(
+  MAX_CONCURRENT_IMAGE_FETCHES,
+  MAX_IMAGE_QUEUE,
+);
+
+function getImageCacheKey(url: URL): string {
+  // Normalize to origin + pathname so arbitrary query strings cannot bust cache or fill /tmp
+  return crypto.createHash('sha256').update(`${url.origin}${url.pathname}`).digest('hex');
 }
 
 function getMemCachedImage(key: string): CachedImage | null {
@@ -68,6 +105,7 @@ function getMemCachedImage(key: string): CachedImage | null {
   if (!entry) return null;
   if (Date.now() - entry.ts > IMG_MEM_TTL_MS) {
     imgMemCache.delete(key);
+    imgMemBytes = Math.max(0, imgMemBytes - entry.value.body.byteLength);
     return null;
   }
   // Refresh LRU order
@@ -77,12 +115,63 @@ function getMemCachedImage(key: string): CachedImage | null {
 }
 
 function setMemCachedImage(key: string, value: CachedImage): void {
-  if (value.body.byteLength > IMG_MAX_CACHE_BYTES) return;
-  if (imgMemCache.size >= IMG_MEM_MAX) {
+  const size = value.body.byteLength;
+  if (size > IMG_MAX_CACHE_BYTES) return;
+  const existing = imgMemCache.get(key);
+  if (existing) {
+    imgMemCache.delete(key);
+    imgMemBytes = Math.max(0, imgMemBytes - existing.value.body.byteLength);
+  }
+  while (
+    imgMemCache.size >= IMG_MEM_MAX ||
+    imgMemBytes + size > IMG_MEM_MAX_BYTES
+  ) {
     const oldestKey = imgMemCache.keys().next().value;
-    if (oldestKey !== undefined) imgMemCache.delete(oldestKey);
+    if (oldestKey === undefined) break;
+    const oldest = imgMemCache.get(oldestKey);
+    imgMemCache.delete(oldestKey);
+    if (oldest) {
+      imgMemBytes = Math.max(0, imgMemBytes - oldest.value.body.byteLength);
+    }
   }
   imgMemCache.set(key, { ts: Date.now(), value });
+  imgMemBytes += size;
+}
+
+function pruneDiskCacheIfNeeded(): void {
+  try {
+    const entries = fs
+      .readdirSync(IMG_DISK_DIR)
+      .filter((name) => name.endsWith('.meta.json'))
+      .map((name) => {
+        const metaPath = path.join(IMG_DISK_DIR, name);
+        let mtimeMs = 0;
+        try {
+          mtimeMs = fs.statSync(metaPath).mtimeMs;
+        } catch {
+          mtimeMs = 0;
+        }
+        return { key: name.slice(0, -'.meta.json'.length), metaPath, mtimeMs };
+      });
+    if (entries.length <= IMG_DISK_MAX_FILES) return;
+    entries.sort((a, b) => a.mtimeMs - b.mtimeMs);
+    const removeCount = entries.length - IMG_DISK_MAX_FILES;
+    for (let i = 0; i < removeCount; i += 1) {
+      const target = entries[i];
+      try {
+        fs.unlinkSync(target.metaPath);
+      } catch {
+        // ignore missing file
+      }
+      try {
+        fs.unlinkSync(path.join(IMG_DISK_DIR, `${target.key}.bin`));
+      } catch {
+        // ignore missing file
+      }
+    }
+  } catch {
+    // ignore cleanup failures
+  }
 }
 
 function getDiskCachedImage(key: string): CachedImage | null {
@@ -105,39 +194,31 @@ function getDiskCachedImage(key: string): CachedImage | null {
 
 function setDiskCachedImage(key: string, value: CachedImage): void {
   if (value.body.byteLength > IMG_MAX_CACHE_BYTES) return;
+  const metaPath = path.join(IMG_DISK_DIR, `${key}.meta.json`);
+  const binPath = path.join(IMG_DISK_DIR, `${key}.bin`);
+  const suffix = `${process.pid}.${Date.now()}.${Math.random().toString(36).slice(2, 6)}.tmp`;
+  const tmpBin = `${binPath}.${suffix}`;
+  const tmpMeta = `${metaPath}.${suffix}`;
   try {
     fs.mkdirSync(IMG_DISK_DIR, { recursive: true });
-    const metaPath = path.join(IMG_DISK_DIR, `${key}.meta.json`);
-    const binPath = path.join(IMG_DISK_DIR, `${key}.bin`);
-    fs.writeFileSync(binPath, value.body);
+    fs.writeFileSync(tmpBin, value.body);
+    fs.renameSync(tmpBin, binPath);
     fs.writeFileSync(
-      metaPath,
+      tmpMeta,
       JSON.stringify({ contentType: value.contentType, ts: Date.now() }),
       'utf8',
     );
+    fs.renameSync(tmpMeta, metaPath);
+    pruneDiskCacheIfNeeded();
   } catch {
-    // Gracefully degrade to memory-only cache if disk is unavailable
-  }
-}
-
-function runWithImageFetchLimit<T>(fn: () => Promise<T>): Promise<T> {
-  return new Promise((resolve, reject) => {
-    const start = () => {
-      activeImageFetches += 1;
-      fn()
-        .then(resolve, reject)
-        .finally(() => {
-          activeImageFetches -= 1;
-          const next = imageFetchQueue.shift();
-          if (next) next();
-        });
-    };
-    if (activeImageFetches < MAX_CONCURRENT_IMAGE_FETCHES) {
-      start();
-    } else {
-      imageFetchQueue.push(start);
+    for (const tmp of [tmpBin, tmpMeta]) {
+      try {
+        if (fs.existsSync(tmp)) fs.unlinkSync(tmp);
+      } catch {
+        // ignore cleanup error
+      }
     }
-  });
+  }
 }
 
 async function fetchShelfImageUpstream(
@@ -290,7 +371,7 @@ export async function handleShelfRequest(
         return;
       }
 
-      const cacheKey = getImageCacheKey(imgParam);
+      const cacheKey = getImageCacheKey(target);
       const memHit = getMemCachedImage(cacheKey);
       if (memHit) {
         sendSafeMediaResponse(res, memHit, { maxAge: IMG_CACHE_MAX_AGE_SEC });
@@ -325,8 +406,16 @@ export async function handleShelfRequest(
     } catch (err) {
       if (!res.headersSent) {
         const statusCode = (err as { statusCode?: number })?.statusCode;
-        res.statusCode = statusCode === 403 ? 403 : 502;
-        res.end(statusCode === 403 ? 'Forbidden host' : 'Image proxy error');
+        if (statusCode === 403) {
+          res.statusCode = 403;
+          res.end('Forbidden host');
+        } else if (statusCode === 503) {
+          res.statusCode = 503;
+          res.end('Image proxy busy');
+        } else {
+          res.statusCode = 502;
+          res.end('Image proxy error');
+        }
       }
     }
     return;

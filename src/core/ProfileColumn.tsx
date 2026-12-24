@@ -1,8 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ChangeEvent } from 'react';
 import { Link2, Upload } from 'lucide-react';
 import { useI18n } from '../i18n';
-import type { ProfileData } from '../sdk';
-import { normalizeMediaUrl } from '../widgets/media/mediaUrl';
+import { normalizeMediaUrl, type ProfileData } from '../sdk';
 
 interface ProfileColumnProps {
   profile: ProfileData;

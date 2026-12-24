@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   collectWithSoftDeadline,
+  createConcurrencyLimiter,
   dedupeResults,
   isAllowedShelfImageHost,
   parseShelfSubjectUrl,
@@ -162,4 +163,50 @@ test('dedupeResults interleaves and deduplicates by id and source+title+year', (
     out.map((item) => item.id),
     ['d-1', 'b-1'],
   );
+});
+
+test('createConcurrencyLimiter caps active tasks and rejects with 503 when queue is full', async () => {
+  const runWithLimit = createConcurrencyLimiter(2, 1);
+  let active = 0;
+  let maxSeen = 0;
+  const resolvers: Array<() => void> = [];
+
+  const makeTask = () =>
+    runWithLimit(
+      () =>
+        new Promise<void>((resolve) => {
+          active += 1;
+          maxSeen = Math.max(maxSeen, active);
+          resolvers.push(() => {
+            active -= 1;
+            resolve();
+          });
+        }),
+    );
+
+  // 2 running + 1 queued = accepted
+  const t1 = makeTask();
+  const t2 = makeTask();
+  const t3 = makeTask();
+
+  // 4th exceeds maxQueue=1 -> must reject with statusCode 503
+  await assert.rejects(
+    () => makeTask(),
+    (err: unknown) =>
+      typeof err === 'object' &&
+      err !== null &&
+      (err as { statusCode?: number }).statusCode === 503,
+  );
+
+  assert.equal(maxSeen, 2);
+
+  // Finish running tasks to drain queue
+  resolvers.shift()?.();
+  resolvers.shift()?.();
+  await Promise.all([t1, t2]);
+  resolvers.shift()?.();
+  await t3;
+
+  assert.equal(maxSeen, 2);
+  assert.equal(active, 0);
 });

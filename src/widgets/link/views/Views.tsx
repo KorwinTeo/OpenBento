@@ -87,18 +87,19 @@ function PreviewMedia({
   alt: string;
   className: string;
 }) {
-  const [failed, setFailed] = useState(false);
-  if (failed) return null;
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  if (failedSrc === src) return null;
   return (
     <div
       className={`relative overflow-hidden bg-[#F4F4F5] ring-1 ring-black/[0.06] ${className}`}
     >
       <img
+        key={src}
         src={src}
         alt={alt}
         loading="lazy"
         draggable={false}
-        onError={() => setFailed(true)}
+        onError={() => setFailedSrc(src)}
         className="h-full w-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.03]"
       />
     </div>

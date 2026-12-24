@@ -4,7 +4,7 @@ import {
   detectMediaKindFromUrl,
   isExternalMediaUrl,
   normalizeMediaUrl,
-} from '../src/widgets/media/mediaUrl.ts';
+} from '../src/sdk/utils/mediaUrl.ts';
 import { isDirectAudioUrl } from '../src/widgets/music/fetchMusicData.ts';
 
 test('normalizeMediaUrl accepts http(s) URLs and root-relative paths', () => {
