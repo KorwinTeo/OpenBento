@@ -63,6 +63,25 @@ function EqualizerBars({ color }: { color: string }) {
   );
 }
 
+function optimizeMusicCoverUrl(src?: string): string | undefined {
+  if (!src) return undefined;
+  if (!/^https?:\/\//i.test(src)) return src;
+  try {
+    const parsed = new URL(src);
+    const host = parsed.hostname.toLowerCase();
+    if (
+      (host === 'music.126.net' || host.endsWith('.music.126.net')) &&
+      !parsed.searchParams.has('param')
+    ) {
+      parsed.searchParams.set('param', '300y300');
+      return parsed.toString();
+    }
+    return src;
+  } catch {
+    return src;
+  }
+}
+
 function Artwork({
   src,
   alt,
@@ -72,20 +91,21 @@ function Artwork({
   alt: string;
   sizeClass: string;
 }) {
+  const optimizedSrc = optimizeMusicCoverUrl(src);
   return (
     <div
       className={`relative shrink-0 overflow-hidden rounded-[14px] bg-black/[0.05] ring-1 ring-black/[0.06] ${sizeClass}`}
     >
-      {src ? (
+      {optimizedSrc ? (
         <img
-          src={src}
+          src={optimizedSrc}
           alt={alt}
           loading="lazy"
           draggable={false}
           className="h-full w-full object-cover"
         />
       ) : (
-        <div className="flex h-full w-full items-center justify-center text-[#A3A3A3]">
+        <div className="flex h-full w-full items-center justify-center text-[#595959]">
           <Music2 className="h-1/3 w-1/3" strokeWidth={1.7} />
         </div>
       )}
@@ -355,7 +375,7 @@ export function View2x1({ data }: WidgetViewProps<MusicWidgetData>) {
         <div className="flex min-w-0 flex-1 flex-col justify-between self-stretch py-0.5">
           <div className="min-w-0">
             <div className="flex items-center gap-1.5">
-              <span className="truncate text-[11px] font-medium text-[#8A8A8A]">
+              <span className="truncate text-[11px] font-medium text-[#595959]">
                 {getPlatformLabel(data.platform, locale)}
                 {getKindSuffix(data, trackCount, locale)}
               </span>
@@ -475,7 +495,7 @@ export function View2x2({ data }: WidgetViewProps<MusicWidgetData>) {
 
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-1.5">
-              <span className="truncate text-[11px] font-medium text-[#8A8A8A]">
+              <span className="truncate text-[11px] font-medium text-[#595959]">
                 {getPlatformLabel(data.platform, locale)}
                 {getKindSuffix(data, tracks.length, locale)}
               </span>
@@ -518,7 +538,7 @@ export function View2x2({ data }: WidgetViewProps<MusicWidgetData>) {
                     isActive ? 'bg-black/[0.055]' : 'hover:bg-black/[0.035]'
                   }`}
                 >
-                  <span className="flex h-5 w-5 shrink-0 items-center justify-center text-[11.5px] font-medium tabular-nums text-[#8A8A8A]">
+                  <span className="flex h-5 w-5 shrink-0 items-center justify-center text-[11.5px] font-medium tabular-nums text-[#595959]">
                     {isLoading ? (
                       <Loader2 className="h-3.5 w-3.5 animate-spin text-[#525252]" />
                     ) : isPlaying ? (
@@ -535,12 +555,12 @@ export function View2x2({ data }: WidgetViewProps<MusicWidgetData>) {
                     >
                       {track.title}
                     </div>
-                    <div className="truncate text-[11px] text-[#8A8A8A]">
+                    <div className="truncate text-[11px] text-[#595959]">
                       {track.artist}
                     </div>
                   </div>
                   {track.duration ? (
-                    <span className="shrink-0 text-[11px] tabular-nums text-[#A3A3A3]">
+                    <span className="shrink-0 text-[11px] tabular-nums text-[#595959]">
                       {formatDuration(track.duration)}
                     </span>
                   ) : null}
@@ -556,7 +576,7 @@ export function View2x2({ data }: WidgetViewProps<MusicWidgetData>) {
               sizeClass="h-28 w-28 shadow-[0_8px_24px_rgba(0,0,0,0.08)]"
             />
             {playback.isCardActive && playback.player.error && (
-              <span className="text-[11.5px] text-[#8A8A8A]">
+              <span className="text-[11.5px] text-[#595959]">
                 {playback.player.error}
               </span>
             )}

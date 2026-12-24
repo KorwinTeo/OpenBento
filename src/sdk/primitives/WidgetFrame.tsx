@@ -17,6 +17,7 @@ interface WidgetFrameProps {
   tone?: SurfaceTone;
   href?: string;
   onClick?: () => void;
+  ariaLabel?: string;
   padding?: 'default' | 'none' | 'compact';
   className?: string;
   children: ReactNode;
@@ -26,6 +27,7 @@ export function WidgetFrame({
   tone = 'white',
   href,
   onClick,
+  ariaLabel,
   padding = 'default',
   className = '',
   children,
@@ -41,6 +43,7 @@ export function WidgetFrame({
         href={safeHref}
         target="_blank"
         rel="noopener noreferrer"
+        aria-label={ariaLabel}
         className={`${baseClass} focus:outline-none focus-visible:ring-2 focus-visible:ring-black/15`}
       >
         {children}
@@ -53,6 +56,7 @@ export function WidgetFrame({
       <button
         type="button"
         onClick={onClick}
+        aria-label={ariaLabel}
         className={`${baseClass} cursor-pointer appearance-none text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-black/15`}
       >
         {children}

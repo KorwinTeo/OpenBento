@@ -393,7 +393,7 @@ export function PreviewDock({
           <button
             type="button"
             onClick={toggleLocale}
-            aria-label={t.switchLang}
+            aria-label={`${t.langToggleLabel} — ${t.switchLang}`}
             title={t.switchLang}
             className="inline-flex h-8 min-w-8 cursor-pointer items-center justify-center rounded-[9px] px-1.5 text-[11px] font-semibold text-[#525252] transition-colors hover:bg-black/[0.06] hover:text-[#111111]"
           >

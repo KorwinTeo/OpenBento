@@ -16,7 +16,7 @@ function FollowPill({ followers }: { followers?: number }) {
   const { t } = useI18n();
   const count = formatCount(followers);
   return (
-    <span className="inline-flex h-7 w-fit shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-[#FF2442] px-3 text-[12px] font-semibold text-white shadow-[0_1px_2px_rgba(255,36,66,0.22)]">
+    <span className="inline-flex h-7 w-fit shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-[#D11732] px-3 text-[12px] font-semibold text-white shadow-[0_1px_2px_rgba(255,36,66,0.22)]">
       <span>{t.follow}</span>
       {count && <span className="font-medium text-white/85">{count}</span>}
     </span>
@@ -69,7 +69,7 @@ function NoteCard({
             </p>
           )}
           {showLikes && note.likes ? (
-            <span className="inline-flex items-center gap-1 text-[11px] tabular-nums text-[#737373]">
+            <span className="inline-flex items-center gap-1 text-[11px] tabular-nums text-[#595959]">
               <Heart className="h-3 w-3" strokeWidth={1.9} />
               {formatCount(note.likes)}
             </span>
@@ -107,7 +107,7 @@ export function View1x1({ data }: WidgetViewProps<XiaohongshuWidgetData>) {
           <h3 className="mt-2.5 truncate text-[14.5px] font-semibold leading-[1.25] tracking-[-0.015em] text-[#111111]">
               {data.name || '小红书'}
             </h3>
-            <p className="mt-0.5 truncate text-[12px] text-[#737373]">
+            <p className="mt-0.5 truncate text-[12px] text-[#595959]">
               {data.bio || getSubtitle(data)}
             </p>
           </div>
@@ -133,7 +133,7 @@ export function View2x1({ data }: WidgetViewProps<XiaohongshuWidgetData>) {
           <h3 className="mt-2.5 truncate text-[14.5px] font-semibold leading-[1.25] tracking-[-0.015em] text-[#111111]">
                 {data.name || '小红书'}
               </h3>
-              <p className="mt-0.5 truncate text-[12px] text-[#737373]">
+              <p className="mt-0.5 truncate text-[12px] text-[#595959]">
                 {getSubtitle(data)}
               </p>
             </div>
@@ -171,7 +171,7 @@ export function View1x2({ data }: WidgetViewProps<XiaohongshuWidgetData>) {
           <h3 className="mt-2.5 truncate text-[14.5px] font-semibold leading-[1.25] tracking-[-0.015em] text-[#111111]">
               {data.name || '小红书'}
             </h3>
-            <p className="mt-0.5 truncate text-[12px] text-[#737373]">
+            <p className="mt-0.5 truncate text-[12px] text-[#595959]">
               {getSubtitle(data)}
             </p>
           </div>
@@ -209,7 +209,7 @@ export function View2x2({ data }: WidgetViewProps<XiaohongshuWidgetData>) {
               <h3 className="truncate text-[15.5px] font-semibold leading-tight tracking-[-0.02em] text-[#111111]">
                 {data.name || '小红书'}
               </h3>
-              <p className="mt-0.5 truncate text-[12px] text-[#737373]">
+              <p className="mt-0.5 truncate text-[12px] text-[#595959]">
                 {getSubtitle(data)}
               </p>
             </div>

@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type ChangeEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ChangeEvent } from 'react';
 import { Link2, Upload } from 'lucide-react';
 import { useI18n } from '../i18n';
 import type { ProfileData } from '../sdk';
@@ -28,27 +28,25 @@ export function ProfileColumn({
   const [avatarUrlError, setAvatarUrlError] = useState<string | null>(null);
 
   useLayoutEffect(() => {
-    if (editMode) {
-      const el = bioTextareaRef.current;
-      if (!el) return;
-      el.style.height = 'auto';
-      el.style.height = `${el.scrollHeight}px`;
-      return;
-    }
+    if (!editMode) return;
+    const el = bioTextareaRef.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${el.scrollHeight}px`;
+  }, [editMode, profile.bio]);
 
-    const el = bioViewRef.current;
-    if (!el || forceMobile) {
+  useEffect(() => {
+    if (editMode || forceMobile) {
       setBioClipped(false);
       return;
     }
+    const el = bioViewRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
 
-    const measure = () => {
+    const ro = new ResizeObserver(() => {
       const clipped = el.scrollHeight > el.clientHeight + 1;
       setBioClipped((prev) => (prev === clipped ? prev : clipped));
-    };
-
-    measure();
-    const ro = new ResizeObserver(measure);
+    });
     ro.observe(el);
     return () => ro.disconnect();
   }, [editMode, forceMobile, profile.name, profile.bio]);

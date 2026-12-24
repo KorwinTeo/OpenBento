@@ -113,6 +113,7 @@ export function MediaView({ data, tone = 'white' }: WidgetViewProps<MediaWidgetD
   const [lightboxOpen, setLightboxOpen] = useState(false);
   const [lightboxControlsVisible, setLightboxControlsVisible] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0);
+  const [loadedSlides, setLoadedSlides] = useState<Set<number>>(() => new Set([0]));
   const [hovering, setHovering] = useState(false);
   const cardVideoRef = useRef<HTMLVideoElement | null>(null);
 
@@ -126,6 +127,21 @@ export function MediaView({ data, tone = 'white' }: WidgetViewProps<MediaWidgetD
   const displayCaption = currentSlide ? currentSlide.caption : data.caption;
   const displayUrl = currentSlide ? (currentSlide.url || data.url) : data.url;
   const showCardCaption = Boolean(displayCaption && (data.showCaption ?? true));
+
+  useEffect(() => {
+    if (!isCarousel || slideCount <= 1) return;
+    const nextIdx = (safeIndex + 1) % slideCount;
+    const shouldPrefetchNext = hovering || lightboxOpen || safeIndex > 0;
+    setLoadedSlides((prev) => {
+      if (prev.has(safeIndex) && (!shouldPrefetchNext || prev.has(nextIdx))) {
+        return prev;
+      }
+      const next = new Set(prev);
+      next.add(safeIndex);
+      if (shouldPrefetchNext) next.add(nextIdx);
+      return next;
+    });
+  }, [isCarousel, slideCount, safeIndex, hovering, lightboxOpen]);
 
   useEffect(() => {
     if (!isCarousel || slideCount <= 1) return;
@@ -211,17 +227,20 @@ export function MediaView({ data, tone = 'white' }: WidgetViewProps<MediaWidgetD
               isContain ? 'flex items-center justify-center p-3.5' : ''
             } ${active ? 'z-[1] opacity-100' : 'pointer-events-none z-0 opacity-0'}`}
           >
-            <img
-              src={slide.image}
-              alt={slide.caption ?? ''}
-              decoding="async"
-              draggable={false}
-              className={
-                isContain
-                  ? 'max-h-full max-w-full rounded-[10px] object-contain shadow-[0_4px_16px_rgba(0,0,0,0.08)] ring-1 ring-black/[0.06]'
-                  : `h-full w-full object-cover ${OBJECT_POSITION_CLASS[slide.position ?? data.position ?? 'center']}`
-              }
-            />
+            {idx === safeIndex || loadedSlides.has(idx) ? (
+              <img
+                src={slide.image}
+                alt={slide.caption ?? ''}
+                loading="lazy"
+                decoding="async"
+                draggable={false}
+                className={
+                  isContain
+                    ? 'max-h-full max-w-full rounded-[10px] object-contain shadow-[0_4px_16px_rgba(0,0,0,0.08)] ring-1 ring-black/[0.06]'
+                    : `h-full w-full object-cover ${OBJECT_POSITION_CLASS[slide.position ?? data.position ?? 'center']}`
+                }
+              />
+            ) : null}
           </div>
         );
       })}
@@ -239,6 +258,11 @@ export function MediaView({ data, tone = 'white' }: WidgetViewProps<MediaWidgetD
           tone={tone}
           href={displayUrl}
           onClick={canOpenLightbox ? handleOpenLightbox : undefined}
+          ariaLabel={
+            canOpenLightbox
+              ? displayCaption || (isZh ? '预览媒体' : 'Preview media')
+              : undefined
+          }
           padding="none"
         >
           {isContain ? (

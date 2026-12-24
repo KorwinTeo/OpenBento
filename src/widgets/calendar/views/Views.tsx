@@ -43,7 +43,7 @@ function buildMonthGrid(
 function BookPill() {
   const { t } = useI18n();
   return (
-    <span className="inline-flex h-6 w-fit shrink-0 items-center whitespace-nowrap rounded-full bg-[#FF3B30] px-2.5 text-[11px] font-semibold text-white shadow-[0_1px_2px_rgba(255,59,48,0.24)]">
+    <span className="inline-flex h-6 w-fit shrink-0 items-center whitespace-nowrap rounded-full bg-[#D70015] px-2.5 text-[11px] font-semibold text-white shadow-[0_1px_2px_rgba(255,59,48,0.24)]">
       {t.book}
     </span>
   );
@@ -99,7 +99,7 @@ function MonthGrid({
                   : 'h-6 w-6 text-[11.5px]'
               } ${
                 isToday
-                  ? 'bg-[#FF3B30] font-semibold text-white shadow-[0_1px_3px_rgba(255,59,48,0.3)]'
+                  ? 'bg-[#D70015] font-semibold text-white shadow-[0_1px_3px_rgba(255,59,48,0.3)]'
                   : 'font-medium text-[#1C1C1E]'
               }`}
             >
@@ -124,7 +124,7 @@ export function View1x1({ data }: WidgetViewProps<CalendarWidgetData>) {
     <WidgetFrame tone="white" href={data.url || undefined}>
       <div className="flex h-full flex-col justify-between">
         <div className="flex items-center justify-between gap-2">
-          <span className="text-[12px] font-semibold text-[#FF3B30]">
+          <span className="text-[12px] font-semibold text-[#D70015]">
             {weekday}
           </span>
           <span className="text-[11px] font-medium tabular-nums text-[#8E8E93]">
@@ -159,7 +159,7 @@ export function View2x1({ data }: WidgetViewProps<CalendarWidgetData>) {
     <WidgetFrame tone="white" href={data.url || undefined}>
       <div className="flex h-full items-stretch gap-4">
         <div className="flex w-[38%] min-w-0 shrink-0 flex-col justify-between">
-          <span className="text-[12px] font-semibold text-[#FF3B30]">
+          <span className="text-[12px] font-semibold text-[#D70015]">
             {weekday}
           </span>
 
@@ -210,7 +210,7 @@ export function View1x2({ data }: WidgetViewProps<CalendarWidgetData>) {
       <div className="flex h-full flex-col gap-3">
         <div className="shrink-0 space-y-0.5">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-[12px] font-semibold text-[#FF3B30]">
+            <span className="text-[12px] font-semibold text-[#D70015]">
               {weekday}
             </span>
             <span className="text-[11px] font-medium tabular-nums text-[#8E8E93]">
@@ -258,7 +258,7 @@ export function View2x2({ data }: WidgetViewProps<CalendarWidgetData>) {
             <h3 className="text-[20px] font-bold tracking-[-0.03em] tabular-nums text-[#111111]">
               {t.formatMonthYear(year, month)}
             </h3>
-            <span className="text-[12px] font-semibold text-[#FF3B30]">
+            <span className="text-[12px] font-semibold text-[#D70015]">
               {weekday}
             </span>
           </div>

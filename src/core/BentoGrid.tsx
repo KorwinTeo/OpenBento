@@ -699,6 +699,7 @@ export function BentoGrid({
   onUpdateSectionTitle,
   onRemoveSectionTitle,
 }: BentoGridProps) {
+  const { locale } = useI18n();
   const [flippedId, setFlippedId] = useState<string | null>(null);
   const [highlightedId, setHighlightedId] = useState<string | null>(null);
 
@@ -749,6 +750,7 @@ export function BentoGrid({
 
   return (
     <main className="min-w-0 flex-1 space-y-12">
+      <h2 className="sr-only">{locale === 'zh' ? '内容卡片' : 'Content'}</h2>
       {sections.map((section) => (
         <SectionBlock
           key={section.id}

@@ -41,7 +41,7 @@ function FollowPill({ followers }: { followers?: number }) {
   const { t } = useI18n();
   const count = formatCount(followers);
   return (
-    <span className="inline-flex h-7 w-fit shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-[#FE2C55] px-3 text-[12px] font-semibold text-white shadow-[0_1px_2px_rgba(254,44,85,0.22)]">
+    <span className="inline-flex h-7 w-fit shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-[#D1193E] px-3 text-[12px] font-semibold text-white shadow-[0_1px_2px_rgba(254,44,85,0.22)]">
       <span>{t.follow}</span>
       {count && <span className="font-medium text-white/85">{count}</span>}
     </span>
