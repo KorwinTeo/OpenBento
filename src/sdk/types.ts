@@ -97,7 +97,29 @@ export interface ProfileData {
   bio: string[];
 }
 
+export type WeatherVisualTheme =
+  | 'sunny'
+  | 'cloudy'
+  | 'fog'
+  | 'rain'
+  | 'thunderstorm'
+  | 'sleet'
+  | 'hail'
+  | 'snow'
+  | 'windy'
+  | 'sandstorm';
+
+export type SeasonVisualTheme = 'spring' | 'summer' | 'autumn' | 'winter';
+
+export type ResolvedPageTheme =
+  | 'default'
+  | WeatherVisualTheme
+  | SeasonVisualTheme;
+
+export type PageTheme = ResolvedPageTheme | 'weather' | 'season';
+
 export interface PageConfig {
+  theme?: PageTheme;
   profile: ProfileData;
   sections: PageSection[];
 }

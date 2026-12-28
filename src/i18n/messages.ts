@@ -69,6 +69,31 @@ export interface Messages {
   musicDefaultTitle: string;
   musicDefaultArtist: string;
 
+  // Themes
+  themeTitle: string;
+  themeDefault: string;
+  themeSunny: string;
+  themeCloudy: string;
+  themeFog: string;
+  themeSnow: string;
+  themeRain: string;
+  themeThunderstorm: string;
+  themeSleet: string;
+  themeHail: string;
+  themeWindy: string;
+  themeSandstorm: string;
+  themeWeather: string;
+  themeWeatherAuto: string;
+  themeWeatherLocating: string;
+  themeWeatherRefresh: string;
+  themeSeason: string;
+  themeSeasonCurrent: string;
+  themeSpring: string;
+  themeSummer: string;
+  themeAutumn: string;
+  themeWinter: string;
+  themeChanged: (name: string) => string;
+
   // Shared widget editor labels
   editorName: string;
   editorBio: string;
@@ -152,6 +177,30 @@ const zh: Messages = {
   autoSaveFailed: '自动保存失败',
   musicDefaultTitle: '音乐',
   musicDefaultArtist: '在背面上传音频或粘贴链接',
+
+  themeTitle: '主题氛围',
+  themeDefault: '默认',
+  themeSunny: '晴天',
+  themeCloudy: '多云',
+  themeFog: '起雾',
+  themeSnow: '飘雪',
+  themeRain: '细雨',
+  themeThunderstorm: '雷雨',
+  themeSleet: '雨夹雪',
+  themeHail: '冰雹',
+  themeWindy: '大风',
+  themeSandstorm: '沙尘',
+  themeWeather: '天气',
+  themeWeatherAuto: '实时天气',
+  themeWeatherLocating: '正在获取当地天气...',
+  themeWeatherRefresh: '刷新天气',
+  themeSeason: '季节',
+  themeSeasonCurrent: '当前季节',
+  themeSpring: '春',
+  themeSummer: '夏',
+  themeAutumn: '秋',
+  themeWinter: '冬',
+  themeChanged: (name) => `已切换为「${name}」主题`,
 
   editorName: '昵称',
   editorBio: '简介',
@@ -239,6 +288,30 @@ const en: Messages = {
   autoSaveFailed: 'Auto-save failed',
   musicDefaultTitle: 'Music',
   musicDefaultArtist: 'Upload audio or paste a link on the back',
+
+  themeTitle: 'Theme',
+  themeDefault: 'Default',
+  themeSunny: 'Sunny',
+  themeCloudy: 'Cloudy',
+  themeFog: 'Fog',
+  themeSnow: 'Snow',
+  themeRain: 'Rain',
+  themeThunderstorm: 'Storm',
+  themeSleet: 'Sleet',
+  themeHail: 'Hail',
+  themeWindy: 'Windy',
+  themeSandstorm: 'Sand',
+  themeWeather: 'Weather',
+  themeWeatherAuto: 'Weather',
+  themeWeatherLocating: 'Detecting local weather...',
+  themeWeatherRefresh: 'Refresh weather',
+  themeSeason: 'Season',
+  themeSeasonCurrent: 'Current Season',
+  themeSpring: 'Spring',
+  themeSummer: 'Summer',
+  themeAutumn: 'Autumn',
+  themeWinter: 'Winter',
+  themeChanged: (name) => `Theme set to ${name}`,
 
   editorName: 'Name',
   editorBio: 'Bio',

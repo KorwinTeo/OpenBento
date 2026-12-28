@@ -1,4 +1,6 @@
 import {
+  lazy,
+  Suspense,
   useEffect,
   useMemo,
   useRef,
@@ -13,12 +15,39 @@ import {
   type CardSize,
   type GridPosition,
   type PageSection,
+  type ResolvedPageTheme,
   type WidgetInstance,
 } from '../sdk';
 import { getWidget } from '../registry/widgetRegistry';
 import { useI18n } from '../i18n';
 import { useGridMetrics } from './useGridMetrics';
 import { WidgetRenderer } from './WidgetRenderer';
+import { CardThemeOverlay, getHailPrimaryImpact } from './theme/CardThemeOverlay';
+import { hashCardVariant } from './theme/themes';
+
+const SpringPeachTreeCanvas = lazy(() =>
+  import('./theme/SpringPeachTreeCanvas').then((m) => ({
+    default: m.SpringPeachTreeCanvas,
+  })),
+);
+
+const SummerLotusPondCanvas = lazy(() =>
+  import('./theme/SummerLotusPondCanvas').then((m) => ({
+    default: m.SummerLotusPondCanvas,
+  })),
+);
+
+const AutumnFoliageCanvas = lazy(() =>
+  import('./theme/AutumnFoliageCanvas').then((m) => ({
+    default: m.AutumnFoliageCanvas,
+  })),
+);
+
+const WinterFrostCanvas = lazy(() =>
+  import('./theme/WinterFrostCanvas').then((m) => ({
+    default: m.WinterFrostCanvas,
+  })),
+);
 import { CardEditOverlay } from './editor/CardEditOverlay';
 import { FlippableCard } from './editor/FlippableCard';
 import {
@@ -181,6 +210,7 @@ function formatFloatingTransform(s: Pick<DragSession, 'originRect' | 'dx' | 'dy'
 
 interface SectionBlockProps {
   section: PageSection;
+  theme: ResolvedPageTheme;
   forceMobile: boolean;
   editMode: boolean;
   flippedId: string | null;
@@ -197,6 +227,7 @@ interface SectionBlockProps {
 
 function SectionBlock({
   section,
+  theme,
   forceMobile,
   editMode,
   flippedId,
@@ -233,6 +264,14 @@ function SectionBlock({
       y: activeTargetY,
     });
   }, [cols, section.items, activeItemId, activeTargetX, activeTargetY]);
+
+  const springLayoutKey = useMemo(
+    () =>
+      `${cols}|${section.items
+        .map((it) => `${it.id}:${it.size}:${it.position?.x ?? 0},${it.position?.y ?? 0}`)
+        .join('|')}`,
+    [cols, section.items],
+  );
 
   const totalRows = useMemo(() => {
     const base = getSectionRowCount(displayItems);
@@ -514,9 +553,29 @@ function SectionBlock({
       )}
 
       <div className="relative">
+        {theme === 'spring' && (
+          <Suspense fallback={null}>
+            <SpringPeachTreeCanvas gridRef={gridRef} layoutKey={springLayoutKey} />
+          </Suspense>
+        )}
+        {theme === 'summer' && (
+          <Suspense fallback={null}>
+            <SummerLotusPondCanvas gridRef={gridRef} layoutKey={springLayoutKey} />
+          </Suspense>
+        )}
+        {theme === 'autumn' && (
+          <Suspense fallback={null}>
+            <AutumnFoliageCanvas gridRef={gridRef} layoutKey={springLayoutKey} />
+          </Suspense>
+        )}
+        {theme === 'winter' && (
+          <Suspense fallback={null}>
+            <WinterFrostCanvas gridRef={gridRef} layoutKey={springLayoutKey} />
+          </Suspense>
+        )}
         <div
           ref={gridRef}
-          className="relative grid"
+          className="relative z-[2] grid"
           style={{
             gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`,
             gridTemplateRows,
@@ -549,6 +608,33 @@ function SectionBlock({
             const hasEditor = Boolean(Editor);
             const isInlineTitle = canDrag && item.widget === 'title';
             const isFlipped = canDrag && hasEditor && flippedId === item.id;
+            const motionStyle: CSSProperties | undefined =
+              !editMode && item.widget !== 'title'
+                ? theme === 'windy'
+                  ? {
+                      animationDelay: `${(
+                        -((item.position?.x ?? 1) - 1) * 0.22 -
+                        hashCardVariant(item.id, 4) * 0.11
+                      ).toFixed(2)}s`,
+                    }
+                  : theme === 'hail'
+                    ? (() => {
+                        const imp = getHailPrimaryImpact(item.id, item.size);
+                        return {
+                          '--dur': imp.duration,
+                          '--delay': imp.delay,
+                        } as CSSProperties;
+                      })()
+                    : undefined
+                : undefined;
+            const motionClass =
+              !editMode && item.widget !== 'title'
+                ? theme === 'windy'
+                  ? 'bento-theme-wind-card'
+                  : theme === 'hail'
+                    ? 'bento-theme-hail-jolt'
+                    : ''
+                : '';
 
             return (
               <motion.div
@@ -564,7 +650,7 @@ function SectionBlock({
                     onFlipItem(item.id);
                   }
                 }}
-                className={`group/edit relative min-w-0 rounded-[24px] transition-shadow duration-500 ${
+                className={`group/edit group/card relative min-w-0 rounded-[24px] transition-shadow duration-500 ${
                   highlightedId === item.id
                     ? 'ring-2 ring-[#111111]/25 ring-offset-2 ring-offset-white'
                     : ''
@@ -609,8 +695,13 @@ function SectionBlock({
                     tone={item.tone ?? widgetDef.manifest.tone ?? 'white'}
                     onDone={() => onFlipItem(null)}
                     front={
-                      <div className="pointer-events-none h-full w-full">
-                        <WidgetRenderer instance={item} onNotify={onNotify} />
+                      <div className="relative h-full w-full">
+                        <div className="pointer-events-none h-full w-full">
+                          <WidgetRenderer instance={item} onNotify={onNotify} />
+                        </div>
+                        {theme !== 'default' && item.widget !== 'title' && (
+                          <CardThemeOverlay theme={theme} itemId={item.id} size={item.size} />
+                        )}
                       </div>
                     }
                     back={
@@ -623,8 +714,14 @@ function SectionBlock({
                     }
                   />
                 ) : (
-                  <div className={`h-full w-full ${canDrag ? 'pointer-events-none' : ''}`}>
+                  <div
+                    style={motionStyle}
+                    className={`relative h-full w-full ${canDrag ? 'pointer-events-none' : ''} ${motionClass}`}
+                  >
                     <WidgetRenderer instance={item} onNotify={onNotify} />
+                    {theme !== 'default' && item.widget !== 'title' && (
+                      <CardThemeOverlay theme={theme} itemId={item.id} size={item.size} />
+                    )}
                   </div>
                 )}
 
@@ -663,6 +760,13 @@ function SectionBlock({
             }}
           >
             <WidgetRenderer instance={draggedItem} onNotify={onNotify} />
+            {theme !== 'default' && draggedItem.widget !== 'title' && (
+              <CardThemeOverlay
+                theme={theme}
+                itemId={draggedItem.id}
+                size={draggedItem.size}
+              />
+            )}
           </div>
         )}
       </div>
@@ -672,6 +776,7 @@ function SectionBlock({
 
 interface BentoGridProps {
   sections: PageSection[];
+  theme?: ResolvedPageTheme;
   forceMobile?: boolean;
   editMode?: boolean;
   focusItemId?: string | null;
@@ -687,6 +792,7 @@ interface BentoGridProps {
 
 export function BentoGrid({
   sections,
+  theme = 'default',
   forceMobile = false,
   editMode = false,
   focusItemId = null,
@@ -755,6 +861,7 @@ export function BentoGrid({
         <SectionBlock
           key={section.id}
           section={section}
+          theme={theme}
           forceMobile={forceMobile}
           editMode={editMode}
           flippedId={flippedId}

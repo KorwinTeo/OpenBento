@@ -1,19 +1,44 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
+  CircleOff,
+  Cloud,
+  CloudFog,
+  CloudHail,
+  CloudLightning,
+  CloudRain,
+  CloudSnow,
+  CloudSun,
+  Flower2,
+  Haze,
   LayoutGrid,
+  Leaf,
   Link2,
   Loader2,
+  MapPin,
   Monitor,
   Pencil,
+  RefreshCw,
   RotateCcw,
   Smartphone,
+  Snowflake,
+  Sparkles,
+  Sprout,
+  Sun,
+  Wind,
 } from 'lucide-react';
+import type { PageTheme } from '../sdk';
 import { useI18n } from '../i18n';
 import { WeChatIcon } from '../widgets/wechat/WeChatIcon';
 import { QQIcon } from '../widgets/qq/QQIcon';
 import { EmailIcon } from '../widgets/email/EmailIcon';
 import { PlatformIcon } from '../widgets/music/PlatformIcons';
+import {
+  PAGE_THEMES,
+  PRIMARY_THEMES,
+  getCurrentSeasonTheme,
+} from './theme/themes';
+import type { LiveWeatherState } from './theme/useLiveWeatherTheme';
 
 export type PreviewMode = 'desktop' | 'mobile';
 
@@ -81,14 +106,56 @@ function DockTitleIcon() {
   );
 }
 
+function ThemeIcon({ theme }: { theme: PageTheme }) {
+  switch (theme) {
+    case 'weather':
+      return <CloudSun className="h-3.5 w-3.5 text-[#2563EB]" strokeWidth={2.1} />;
+    case 'sunny':
+      return <Sun className="h-3.5 w-3.5 text-[#D97706]" strokeWidth={2.1} />;
+    case 'cloudy':
+      return <Cloud className="h-3.5 w-3.5 text-[#475569]" strokeWidth={2.1} />;
+    case 'fog':
+      return <CloudFog className="h-3.5 w-3.5 text-[#64748B]" strokeWidth={2.1} />;
+    case 'snow':
+      return <Snowflake className="h-3.5 w-3.5 text-[#2563EB]" strokeWidth={2.1} />;
+    case 'rain':
+      return <CloudRain className="h-3.5 w-3.5 text-[#3B82F6]" strokeWidth={2.1} />;
+    case 'thunderstorm':
+      return <CloudLightning className="h-3.5 w-3.5 text-[#E0E7FF]" strokeWidth={2.1} />;
+    case 'sleet':
+      return <CloudSnow className="h-3.5 w-3.5 text-[#0284C7]" strokeWidth={2.1} />;
+    case 'hail':
+      return <CloudHail className="h-3.5 w-3.5 text-[#0369A1]" strokeWidth={2.1} />;
+    case 'windy':
+      return <Wind className="h-3.5 w-3.5 text-[#0F766E]" strokeWidth={2.1} />;
+    case 'sandstorm':
+      return <Haze className="h-3.5 w-3.5 text-[#B45309]" strokeWidth={2.1} />;
+    case 'season':
+      return <Leaf className="h-3.5 w-3.5 text-[#0F766E]" strokeWidth={2.1} />;
+    case 'spring':
+      return <Flower2 className="h-3.5 w-3.5 text-[#DB2777]" strokeWidth={2.1} />;
+    case 'summer':
+      return <Sprout className="h-3.5 w-3.5 text-[#16A34A]" strokeWidth={2.1} />;
+    case 'autumn':
+      return <Leaf className="h-3.5 w-3.5 text-[#D97706]" strokeWidth={2.1} />;
+    case 'winter':
+      return <Snowflake className="h-3.5 w-3.5 text-[#0284C7]" strokeWidth={2.1} />;
+    default:
+      return <CircleOff className="h-3.5 w-3.5 text-[#737373]" strokeWidth={1.9} />;
+  }
+}
+
 interface PreviewDockProps {
   mode: PreviewMode;
+  theme: PageTheme;
+  liveWeather?: LiveWeatherState;
   editMode: boolean;
   isDirty: boolean;
   isSaving: boolean;
   canSaveToDisk: boolean;
   isAddingLink: boolean;
   onChangeMode: (mode: PreviewMode) => void;
+  onChangeTheme: (theme: PageTheme) => void;
   onToggleEdit: () => void;
   onCopyLink: () => void;
   onSave: () => void;
@@ -100,12 +167,15 @@ interface PreviewDockProps {
 
 export function PreviewDock({
   mode,
+  theme,
+  liveWeather,
   editMode,
   isDirty,
   isSaving,
   canSaveToDisk,
   isAddingLink,
   onChangeMode,
+  onChangeTheme,
   onToggleEdit,
   onCopyLink,
   onSave,
@@ -116,8 +186,51 @@ export function PreviewDock({
 }: PreviewDockProps) {
   const { t, toggleLocale } = useI18n();
   const [linkOpen, setLinkOpen] = useState(false);
+  const [themeOpen, setThemeOpen] = useState(false);
   const [linkValue, setLinkValue] = useState('');
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const dockRootRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!themeOpen) return;
+    const onPointerDown = (e: PointerEvent) => {
+      if (dockRootRef.current && !dockRootRef.current.contains(e.target as Node)) {
+        setThemeOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setThemeOpen(false);
+    };
+    window.addEventListener('pointerdown', onPointerDown);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('pointerdown', onPointerDown);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [themeOpen]);
+
+  const themeLabels: Record<PageTheme, string> = {
+    default: t.themeDefault,
+    weather: t.themeWeatherAuto,
+    season: t.themeSeason,
+    sunny: t.themeSunny,
+    cloudy: t.themeCloudy,
+    fog: t.themeFog,
+    snow: t.themeSnow,
+    rain: t.themeRain,
+    thunderstorm: t.themeThunderstorm,
+    sleet: t.themeSleet,
+    hail: t.themeHail,
+    windy: t.themeWindy,
+    sandstorm: t.themeSandstorm,
+    spring: t.themeSpring,
+    summer: t.themeSummer,
+    autumn: t.themeAutumn,
+    winter: t.themeWinter,
+  };
+
+  const primaryThemes = PRIMARY_THEMES;
+  const currentSeason = getCurrentSeasonTheme();
 
   const handleSubmitLink = async () => {
     const trimmed = linkValue.trim();
@@ -184,7 +297,119 @@ export function PreviewDock({
   ];
 
   return (
-    <div className="fixed bottom-[max(1.25rem,calc(env(safe-area-inset-bottom)+0.75rem))] left-1/2 z-40 flex -translate-x-1/2 flex-col items-center gap-2.5">
+    <div
+      ref={dockRootRef}
+      className="fixed bottom-[max(1.25rem,calc(env(safe-area-inset-bottom)+0.75rem))] left-1/2 z-40 flex -translate-x-1/2 flex-col items-center gap-2.5"
+    >
+      {/* Compact floating theme picker triggered by the Sparkles dock button */}
+      <AnimatePresence>
+        {themeOpen && (
+          <motion.div
+            initial={{ opacity: 0, y: 10, scale: 0.96 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 8, scale: 0.96 }}
+            transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+            role="menu"
+            aria-label={t.themeTitle}
+            className="w-[348px] max-w-[calc(100vw-2rem)] overflow-hidden rounded-[16px] bg-white/96 p-3 shadow-[0_12px_36px_rgba(0,0,0,0.14)] ring-1 ring-black/8 backdrop-blur-xl"
+          >
+            <div className="mb-2 flex items-center justify-between px-1">
+              <span className="text-[12px] font-semibold tracking-[-0.01em] text-[#111111]">
+                {t.themeTitle}
+              </span>
+            </div>
+            <div className="grid grid-cols-3 gap-1.5">
+              {primaryThemes.map((item) => {
+                const activeCategory = PAGE_THEMES.find((p) => p.id === theme)?.category;
+                const active =
+                  item.id === theme ||
+                  (item.id === 'weather' && activeCategory === 'weather') ||
+                  (item.id === 'season' && activeCategory === 'season');
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    role="menuitemradio"
+                    aria-checked={active}
+                    onClick={() => onChangeTheme(item.id)}
+                    className={`flex cursor-pointer flex-col items-center gap-1.5 rounded-[12px] px-1.5 py-2 transition-all hover:bg-black/[0.04] active:scale-[0.97] ${
+                      active ? 'bg-black/[0.05] ring-1.5 ring-[#111111]' : ''
+                    }`}
+                  >
+                    <span
+                      className="flex h-8 w-8 items-center justify-center rounded-[10px] shadow-[0_1px_3px_rgba(0,0,0,0.08)]"
+                      style={{
+                        background: item.swatchBg,
+                        border: `1px solid ${item.swatchBorder}`,
+                      }}
+                    >
+                      <ThemeIcon theme={item.id} />
+                    </span>
+                    <span
+                      className={`whitespace-nowrap text-[11px] leading-none ${
+                        active ? 'font-semibold text-[#111111]' : 'font-medium text-[#525252]'
+                      }`}
+                    >
+                      {themeLabels[item.id]}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {theme === 'weather' && liveWeather && (
+              <div className="mt-2.5 flex items-center justify-between gap-2 rounded-[11px] bg-black/[0.035] px-2.5 py-2 text-[11.5px] text-[#525252]">
+                <div className="flex min-w-0 items-center gap-1.5">
+                  {liveWeather.isLoading ? (
+                    <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-[#2563EB]" />
+                  ) : liveWeather.resolvedTheme ? (
+                    <ThemeIcon theme={liveWeather.resolvedTheme} />
+                  ) : (
+                    <MapPin className="h-3.5 w-3.5 shrink-0 text-[#64748B]" />
+                  )}
+                  <span className="truncate font-medium text-[#111111]">
+                    {liveWeather.isLoading && !liveWeather.resolvedTheme
+                      ? t.themeWeatherLocating
+                      : [
+                          liveWeather.city,
+                          liveWeather.resolvedTheme
+                            ? themeLabels[liveWeather.resolvedTheme]
+                            : null,
+                          typeof liveWeather.tempC === 'number'
+                            ? `${liveWeather.tempC}°C`
+                            : null,
+                        ]
+                          .filter(Boolean)
+                          .join(' · ')}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  disabled={liveWeather.isLoading}
+                  onClick={liveWeather.refresh}
+                  aria-label={t.themeWeatherRefresh}
+                  title={t.themeWeatherRefresh}
+                  className="inline-flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-[7px] text-[#525252] transition-colors hover:bg-black/[0.06] hover:text-[#111111] disabled:opacity-45"
+                >
+                  <RefreshCw
+                    className={`h-3 w-3 ${liveWeather.isLoading ? 'animate-spin' : ''}`}
+                  />
+                </button>
+              </div>
+            )}
+
+            {theme === 'season' && (
+              <div className="mt-2.5 flex items-center gap-1.5 rounded-[11px] bg-black/[0.035] px-2.5 py-2 text-[11.5px] text-[#525252]">
+                <ThemeIcon theme={currentSeason} />
+                <span className="truncate font-medium text-[#111111]">
+                  {`${t.themeSeasonCurrent} · ${themeLabels[currentSeason]}`}
+                </span>
+              </div>
+            )}
+          </motion.div>
+        )}
+      </AnimatePresence>
+
       {/* Compact floating link bar triggered by the first Dock icon */}
       <AnimatePresence>
         {linkOpen && (
@@ -293,6 +518,7 @@ export function PreviewDock({
             title={t.addLinkTitle}
             aria-label={t.addLinkTitle}
             onClick={() => {
+              setThemeOpen(false);
               setLinkOpen((prev) => !prev);
             }}
             className={`cursor-pointer rounded-[9px] transition-transform hover:-translate-y-0.5 active:scale-95 ${
@@ -388,6 +614,34 @@ export function PreviewDock({
             }`}
           >
             <Smartphone className="h-4 w-4" />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setLinkOpen(false);
+              setThemeOpen((prev) => !prev);
+            }}
+            aria-label={t.themeTitle}
+            title={t.themeTitle}
+            aria-pressed={themeOpen}
+            className={`relative inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-[9px] transition-colors ${
+              themeOpen
+                ? 'bg-[#111111] text-white'
+                : 'text-[#525252] hover:bg-black/[0.06] hover:text-[#111111]'
+            }`}
+          >
+            <Sparkles className="h-3.5 w-3.5" />
+            {theme !== 'default' && !themeOpen && (
+              <span
+                className="absolute top-1.5 right-1.5 h-1.5 w-1.5 rounded-full"
+                style={{
+                  backgroundColor:
+                    PAGE_THEMES.find((p) => p.id === theme)?.accent ?? '#60a5fa',
+                }}
+                aria-hidden="true"
+              />
+            )}
           </button>
 
           <button

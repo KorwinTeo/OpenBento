@@ -1,10 +1,68 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ChangeEvent } from 'react';
 import { Link2, Upload } from 'lucide-react';
 import { useI18n } from '../i18n';
-import { normalizeMediaUrl, type ProfileData } from '../sdk';
+import { normalizeMediaUrl, type ProfileData, type ResolvedPageTheme } from '../sdk';
+
+function AvatarDustMask() {
+  return (
+    <svg
+      viewBox="0 0 100 100"
+      aria-hidden="true"
+      className="pointer-events-none select-none absolute inset-0 z-10 h-full w-full rounded-full drop-shadow-[0_2px_5px_rgba(15,23,42,0.2)]"
+    >
+      {/* Elastic ear loops extending all the way to the circular avatar border */}
+      <path
+        d="M 20 57 Q 8 53 -2 48 M 80 57 Q 92 53 102 48"
+        fill="none"
+        stroke="rgba(255, 255, 255, 0.95)"
+        strokeWidth="2.8"
+        strokeLinecap="round"
+      />
+      <path
+        d="M 20 79 Q 9 76 -2 67 M 80 79 Q 91 76 102 67"
+        fill="none"
+        stroke="rgba(226, 232, 240, 0.92)"
+        strokeWidth="2.5"
+        strokeLinecap="round"
+      />
+      {/* Larger contoured pleated mask body */}
+      <defs>
+        <linearGradient id="bento-mask-grad" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#FFFFFF" />
+          <stop offset="62%" stopColor="#F1F5F9" />
+          <stop offset="100%" stopColor="#E2E8F0" />
+        </linearGradient>
+      </defs>
+      <path
+        d="M 18 54 Q 50 45 82 54 L 82 80 Q 50 96 18 80 Z"
+        fill="url(#bento-mask-grad)"
+        stroke="rgba(148, 163, 184, 0.58)"
+        strokeWidth="1.25"
+        strokeLinejoin="round"
+      />
+      {/* Nose bridge contour strip */}
+      <path
+        d="M 35 53 Q 50 49.5 65 53"
+        fill="none"
+        stroke="rgba(148, 163, 184, 0.78)"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+      />
+      {/* Horizontal pleats */}
+      <path
+        d="M 21 62.5 Q 50 57.5 79 62.5 M 21 70.5 Q 50 66.5 79 70.5 M 22.5 78 Q 50 75 77.5 78"
+        fill="none"
+        stroke="rgba(148, 163, 184, 0.45)"
+        strokeWidth="1.2"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
 
 interface ProfileColumnProps {
   profile: ProfileData;
+  theme?: ResolvedPageTheme;
   forceMobile?: boolean;
   editMode?: boolean;
   onUpdateProfile?: (patch: Partial<ProfileData>) => void;
@@ -12,6 +70,7 @@ interface ProfileColumnProps {
 
 export function ProfileColumn({
   profile,
+  theme = 'default',
   forceMobile = false,
   editMode = false,
   onUpdateProfile,
@@ -153,6 +212,7 @@ export function ProfileColumn({
                 decoding="async"
                 className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
               />
+              {theme === 'sandstorm' && <AvatarDustMask />}
               <span className="absolute inset-0 flex items-center justify-center bg-black/45 opacity-0 backdrop-blur-[2px] transition-opacity duration-200 group-hover:opacity-100">
                 <Upload className="h-7 w-7 text-white" strokeWidth={1.9} />
               </span>
@@ -208,15 +268,18 @@ export function ProfileColumn({
           )}
         </div>
       ) : (
-        <img
-          src={profile.avatar}
-          alt={profile.name}
-          width={176}
-          height={176}
-          fetchPriority="high"
-          decoding="async"
-          className={`${avatarSizeClass} shrink-0 rounded-full object-cover ring-1 ring-black/6`}
-        />
+        <div className={`relative inline-block shrink-0 ${avatarSizeClass}`}>
+          <img
+            src={profile.avatar}
+            alt={profile.name}
+            width={176}
+            height={176}
+            fetchPriority="high"
+            decoding="async"
+            className="h-full w-full rounded-full object-cover ring-1 ring-black/6"
+          />
+          {theme === 'sandstorm' && <AvatarDustMask />}
+        </div>
       )}
 
       {editMode ? (

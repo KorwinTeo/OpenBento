@@ -22,6 +22,7 @@ import { handleBuyMeACoffeeRequest } from './handlers/buymeacoffee.ts';
 import { handleXiaoyuzhouRequest } from './handlers/xiaoyuzhou.ts';
 import { handleTelegramRequest } from './handlers/telegram.ts';
 import { handleLinkRequest } from './handlers/link.ts';
+import { handleWeatherRequest } from './handlers/weather.ts';
 
 export type BentoRouteHandler = (
   req: IncomingMessage,
@@ -52,4 +53,5 @@ export const BENTO_API_ROUTES: Array<[string, BentoRouteHandler]> = [
   ['/__bento/xiaoyuzhou', handleXiaoyuzhouRequest],
   ['/__bento/telegram', handleTelegramRequest],
   ['/__bento/link', handleLinkRequest],
+  ['/__bento/weather', handleWeatherRequest],
 ];

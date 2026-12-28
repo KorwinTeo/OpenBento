@@ -6,7 +6,9 @@ import {
   type CardSize,
   type GridPosition,
   type PageConfig,
+  type PageTheme,
   type ProfileData,
+  type ResolvedPageTheme,
   type WidgetInstance,
 } from '../sdk';
 import { getWidget } from '../registry/widgetRegistry';
@@ -15,6 +17,11 @@ import { getLocalizedWidgetMeta } from '../i18n/widgetMeta';
 import { ProfileColumn } from './ProfileColumn';
 import { BentoGrid } from './BentoGrid';
 import type { PreviewMode } from './PreviewDock';
+import { getCurrentSeasonTheme, resolvePageTheme } from './theme/themes';
+import {
+  useLiveWeatherTheme,
+  type LiveWeatherFallbackLocation,
+} from './theme/useLiveWeatherTheme';
 import {
   compactSectionVertically,
   normalizeSectionPositions,
@@ -31,6 +38,12 @@ const PreviewDock = lazy(() =>
 const WidgetMarketplaceModal = lazy(() =>
   import('./editor/WidgetMarketplaceModal').then((m) => ({
     default: m.WidgetMarketplaceModal,
+  })),
+);
+
+const ThemeBackdrop = lazy(() =>
+  import('./theme/ThemeBackdrop').then((m) => ({
+    default: m.ThemeBackdrop,
   })),
 );
 
@@ -76,6 +89,44 @@ export function CanvasLayout({ config }: CanvasLayoutProps) {
     () => JSON.stringify(pageData) !== savedSnapshot,
     [pageData, savedSnapshot],
   );
+
+  const configuredTheme = resolvePageTheme(pageData.theme);
+
+  const fallbackLocation = useMemo<LiveWeatherFallbackLocation | undefined>(() => {
+    for (const sec of pageData.sections) {
+      for (const item of sec.items) {
+        if (item.widget === 'map') {
+          const lat = Number(item.data?.lat);
+          const lon = Number(item.data?.lon);
+          if (Number.isFinite(lat) && Number.isFinite(lon)) {
+            const label = typeof item.data?.label === 'string' ? item.data.label : undefined;
+            return { lat, lon, label };
+          }
+        }
+      }
+    }
+    return undefined;
+  }, [pageData.sections]);
+
+  const liveWeather = useLiveWeatherTheme(
+    configuredTheme === 'weather',
+    fallbackLocation,
+  );
+
+  const activeTheme: ResolvedPageTheme =
+    configuredTheme === 'weather'
+      ? (liveWeather.resolvedTheme ?? 'cloudy')
+      : configuredTheme === 'season'
+        ? getCurrentSeasonTheme()
+        : configuredTheme;
+
+  useEffect(() => {
+    const root = document.documentElement;
+    root.dataset.theme = activeTheme;
+    return () => {
+      delete root.dataset.theme;
+    };
+  }, [activeTheme]);
 
   const notify = useCallback((message: string) => {
     setToast(message);
@@ -140,6 +191,36 @@ export function CanvasLayout({ config }: CanvasLayoutProps) {
       setEditMode(false);
     }
   }, []);
+
+  const handleChangeTheme = useCallback(
+    (nextTheme: PageTheme) => {
+      setPageData((curr) => ({
+        ...curr,
+        theme: nextTheme === 'default' ? undefined : nextTheme,
+      }));
+      const labels: Record<PageTheme, string> = {
+        default: t.themeDefault,
+        weather: t.themeWeatherAuto,
+        season: t.themeSeason,
+        sunny: t.themeSunny,
+        cloudy: t.themeCloudy,
+        fog: t.themeFog,
+        snow: t.themeSnow,
+        rain: t.themeRain,
+        thunderstorm: t.themeThunderstorm,
+        sleet: t.themeSleet,
+        hail: t.themeHail,
+        windy: t.themeWindy,
+        sandstorm: t.themeSandstorm,
+        spring: t.themeSpring,
+        summer: t.themeSummer,
+        autumn: t.themeAutumn,
+        winter: t.themeWinter,
+      };
+      notify(t.themeChanged(labels[nextTheme]));
+    },
+    [notify, t],
+  );
 
   const appendWidget = useCallback(
     (newItem: WidgetInstance, label: string) => {
@@ -468,14 +549,29 @@ export function CanvasLayout({ config }: CanvasLayoutProps) {
   const activeEditMode = showPreviewDock && editMode && !forceMobile;
 
   return (
-    <div className="min-h-dvh bg-white">
+    <div
+      data-theme={activeTheme}
+      className="relative min-h-dvh overflow-x-clip bg-[var(--bento-canvas)] transition-colors duration-500"
+    >
+      {!forceMobile && activeTheme !== 'default' && (
+        <Suspense fallback={null}>
+          <ThemeBackdrop theme={activeTheme} />
+        </Suspense>
+      )}
+
       {forceMobile ? (
         <div className="flex justify-center px-4 pt-10 pb-28">
-          <div className="w-[390px] max-w-full rounded-[40px] bg-white px-5 py-9 shadow-[0_24px_64px_rgba(0,0,0,0.09)] ring-1 ring-black/8">
-            <div className="flex flex-col gap-10">
-              <ProfileColumn profile={pageData.profile} forceMobile />
+          <div className="relative w-[390px] max-w-full overflow-hidden rounded-[40px] bg-[var(--bento-canvas)] px-5 py-9 shadow-[0_24px_64px_rgba(0,0,0,0.09)] ring-1 ring-black/8 transition-colors duration-500">
+            {activeTheme !== 'default' && (
+              <Suspense fallback={null}>
+                <ThemeBackdrop theme={activeTheme} scoped />
+              </Suspense>
+            )}
+            <div className="relative z-10 flex flex-col gap-10">
+              <ProfileColumn profile={pageData.profile} theme={activeTheme} forceMobile />
               <BentoGrid
                 sections={pageData.sections}
+                theme={activeTheme}
                 forceMobile
                 onNotify={notify}
               />
@@ -483,16 +579,18 @@ export function CanvasLayout({ config }: CanvasLayoutProps) {
           </div>
         </div>
       ) : (
-        <div className="mx-auto max-w-[1380px] pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] pt-[max(2.5rem,calc(env(safe-area-inset-top)+1.5rem))] sm:px-10 sm:pt-12 lg:px-14 lg:pt-16">
+        <div className="relative z-10 mx-auto max-w-[1380px] pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] pt-[max(2.5rem,calc(env(safe-area-inset-top)+1.5rem))] sm:px-10 sm:pt-12 lg:px-14 lg:pt-16">
           <div className="flex flex-col gap-12 lg:flex-row lg:gap-16 xl:gap-24">
             <ProfileColumn
               profile={pageData.profile}
+              theme={activeTheme}
               editMode={activeEditMode}
               onUpdateProfile={handleUpdateProfile}
             />
             <div className={`min-w-0 flex-1 ${showPreviewDock ? 'pb-32' : 'pb-20'}`}>
               <BentoGrid
                 sections={pageData.sections}
+                theme={activeTheme}
                 editMode={activeEditMode}
                 focusItemId={focusItemId}
                 onFocusHandled={handleFocusHandled}
@@ -515,12 +613,15 @@ export function CanvasLayout({ config }: CanvasLayoutProps) {
         <Suspense fallback={null}>
           <PreviewDock
             mode={previewMode}
+            theme={configuredTheme}
+            liveWeather={liveWeather}
             editMode={activeEditMode}
             isDirty={isDirty}
             isSaving={isSaving}
             canSaveToDisk={canSaveToDisk}
             isAddingLink={isAddingLink}
             onChangeMode={handleChangeMode}
+            onChangeTheme={handleChangeTheme}
             onToggleEdit={handleToggleEdit}
             onCopyLink={handleCopyLink}
             onSave={handleSave}
