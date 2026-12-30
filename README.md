@@ -89,7 +89,7 @@ npm run reset -- --yes                  # 一键重置为空白模板（重置 p
 Vercel 文件系统是只读的，因此最省心的标准工作流是：
 
 1. 在本地运行 `npm run dev` 完成可视化编辑与素材上传；
-2. 提交并推送到你的仓库，Vercel 会根据 `vercel.json` 自动构建 `dist/`，并通过 `api/__bento/[route].ts` 接管只读代理接口；
+2. 提交并推送到你的仓库，Vercel 会根据 `vercel.json` 自动构建 `dist/`，并通过 `api/bento/[route].ts` 接管只读代理接口；
 3. 在 Vercel 环境变量中配置 `SITE_URL=https://你的域名`（其余可选变量见 [`.env.example`](./.env.example)）。
 
 
@@ -119,7 +119,7 @@ src/
 ├── i18n/               # 中英双语文案与组件元数据
 └── data/page.data.json # 声明式页面数据
 server/                 # 共享 API 路由、SEO 注入、限流器与生产服务器
-api/__bento/[route].ts  # Vercel Serverless 适配层（复用 server/routes.ts）
+api/bento/[route].ts    # Vercel Serverless 适配层（复用 server/routes.ts）
 tests/                  # 零依赖 Node 单元测试（npm test）
 ```
 

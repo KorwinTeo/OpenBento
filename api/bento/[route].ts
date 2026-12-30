@@ -30,7 +30,8 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
   }
 
   const reqUrl = new URL(req.url || '/', 'http://localhost');
-  const routePath = reqUrl.pathname;
+  // Match either the public URL or the function destination without touching the query.
+  const routePath = reqUrl.pathname.replace(/^\/api\/bento\//, '/__bento/');
 
   if (routePath === '/__bento/save' || routePath === '/__bento/upload') {
     res.statusCode = 403;
