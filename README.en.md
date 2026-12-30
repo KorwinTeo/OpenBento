@@ -6,7 +6,7 @@
 
 <p align="center">
   A minimalist, calm, open-source personal homepage paying tribute to <strong>Bento.me</strong>.<br />
-  Zero database · Local visual editor · 30 built-in widgets · One-click Vercel deploy
+  Zero database · Local visual editor · Season & live weather themes · 30 built-in widgets · One-click Vercel deploy
 </p>
 
 <p align="center">
@@ -40,6 +40,7 @@ Everyone deserves a quiet little corner on the web — **no ads, no algorithms, 
 - **Calm Bento.me Aesthetic**: Free-form 4-column desktop grid with intentional whitespace that gracefully reflows to 2 columns on mobile.
 - **Visual Local Editing**: Run `npm run dev`, drag cards anywhere, resize (`1×1`, `2×1`, `1×2`, `2×2`, `4×1`), flip to configure, and auto-save directly to `src/data/page.data.json`.
 - **Zero Database**: Your entire page is one clean JSON file — version it with Git, back it up anywhere, move it anytime.
+- **Dynamic Season & Live Weather Themes**: Built-in **4 seasonal Canvas themes** (Spring, Summer, Autumn, Winter) and **10 weather themes** (sunny, cloudy, fog, rain, thunderstorm, sleet, hail, snow, windy, sandstorm), with automatic season detection and live weather sync via geolocation or your Map card coordinates.
 - **Built-in Widget Marketplace & i18n**: Searchable marketplace matching the Bento design system, with automatic `zh` / `en` switching.
 - **Production-Ready SEO & Security**: Build-time & runtime TDK, Open Graph, Twitter Card, Schema.org JSON-LD, `robots.txt`, `sitemap.xml`, true `404` status codes, gzip compression, SSRF guards, XSS-safe media proxy allowlist, and IP rate limiting.
 
@@ -50,7 +51,7 @@ Everyone deserves a quiet little corner on the web — **no ads, no algorithms, 
 | Category | Widgets |
 | :--- | :--- |
 | **Social** | X (Twitter) · GitHub (profiles, repo README media & real heatmap) · YouTube · Bilibili · Instagram · Threads · Facebook · Snapchat · TikTok / Douyin · Reddit · Discord · Telegram · Xiaohongshu · Douban · Zhihu · Jike · Weibo |
-| **Media & Audio** | Shelf (poster wall for movies, TV, anime, books & music with Douban / Bangumi / TMDB search & URL lookup) · Music (Spotify, QQ Music, NetEase, Qishui + **local audio upload & cover extraction**) · Xiaoyuzhou Podcast · Media (image/video upload + lightbox) · Smart Webpage / App cards |
+| **Media & Audio** | Shelf (poster wall for movies, TV, anime, books & music with Douban / Bangumi / TMDB search & URL lookup) · Music (Spotify, QQ Music, NetEase, Qishui + **local audio upload, cover extraction & direct audio URLs**) · Xiaoyuzhou Podcast · Media (image/video upload, **auto video transcoding & poster extraction, direct URLs** + lightbox) · Smart Webpage / App cards |
 | **Contact & Support** | WeChat · QQ · Email · Buy Me a Coffee |
 | **Utilities** | Map · Calendar · Note (multi-font & smart overflow) · Section Title |
 
@@ -65,7 +66,7 @@ npm install
 npm run dev
 ```
 
-Open `http://localhost:5173` and use the floating dock at the bottom to paste links, open the Widget Marketplace, switch preview modes, toggle language, or enter **Edit Mode**.
+Open `http://localhost:5173` and use the floating dock at the bottom to paste links, open the Widget Marketplace, switch preview modes or dynamic themes, toggle language, or enter **Edit Mode**.
 
 ### Prune Unused Uploads or Reset Template
 
@@ -105,7 +106,7 @@ src/
 ├── sdk/                # Design tokens, icons, primitives & widget contract
 ├── widgets/            # Self-contained, size-aware widgets
 ├── registry/           # Central widgetRegistry (error isolation & marketplace)
-├── core/               # CanvasLayout, BentoGrid, ProfileColumn, PreviewDock, AppErrorBoundary
+├── core/               # CanvasLayout, BentoGrid, dynamic themes, ProfileColumn, PreviewDock, AppErrorBoundary
 ├── i18n/               # zh/en translations & widget metadata
 └── data/page.data.json # Declarative page layout & content
 server/                 # Shared API handlers, SEO injector, rate limiter & prodServer
@@ -119,6 +120,7 @@ tests/                  # Zero-dependency Node unit tests
 - `npm run build` — Type-check and build production bundle
 - `npm start` — Run hardened Node.js production server
 - `npm test` — Run unit tests (`node --test tests/*.test.ts`)
+- `npm run guard` — Run static checks, unit tests, and production build
 - `npm run prune -- --yes` — Remove unreferenced files in `public/uploads/`
 - `npm run reset -- --yes` — Reset to a clean starter template (clears `public/uploads/` and removes `dist/`)
 
