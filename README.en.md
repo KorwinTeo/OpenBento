@@ -84,7 +84,7 @@ npm run reset -- --yes                  # Reset page.data.json, clear public/upl
 ### Option 1: Vercel (Recommended)
 
 1. Edit your page locally with `npm run dev`.
-2. Push to your Git repository — `vercel.json` builds `dist/` and `api/__bento/[route].ts` serves read-only `/__bento/*` proxy routes.
+2. Push to your Git repository — `vercel.json` builds `dist/` and `api/bento/[route].ts` serves read-only `/__bento/*` proxy routes.
 3. Set `SITE_URL=https://your-domain.com` in Vercel Environment Variables (see [`.env.example`](./.env.example)).
 
 ### Option 2: Self-Host with Node.js (22+)
@@ -109,7 +109,7 @@ src/
 ├── i18n/               # zh/en translations & widget metadata
 └── data/page.data.json # Declarative page layout & content
 server/                 # Shared API handlers, SEO injector, rate limiter & prodServer
-api/__bento/[route].ts  # Vercel Serverless adapter
+api/bento/[route].ts    # Vercel Serverless adapter
 tests/                  # Zero-dependency Node unit tests
 ```
 
