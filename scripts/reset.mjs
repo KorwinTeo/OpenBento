@@ -54,7 +54,7 @@ const starterData = {
           size: '1x1',
           position: { x: 3, y: 2 },
           data: {
-            profileUrl: 'https://github.com/torvalds',
+            url: 'https://github.com/torvalds',
             username: 'torvalds',
             name: 'GitHub',
           },
