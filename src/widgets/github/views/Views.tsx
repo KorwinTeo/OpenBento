@@ -11,6 +11,7 @@ import {
   fetchGithubProfile,
   formatGithubCount,
   parseGithubTarget,
+  resolveGithubUrl,
 } from '../fetchGithubData';
 import type { GithubRepoItem, GithubWidgetData } from '../types';
 
@@ -33,7 +34,8 @@ const LANG_COLORS: Record<string, string> = {
 };
 
 function useLiveGithub(data: GithubWidgetData) {
-  const inferredTarget = parseGithubTarget(data.url);
+  const url = resolveGithubUrl(data);
+  const inferredTarget = parseGithubTarget(url);
   const initialKind: 'user' | 'repo' =
     data.kind ?? (data.repoName ? 'repo' : inferredTarget?.kind ?? 'user');
 
@@ -72,7 +74,7 @@ function useLiveGithub(data: GithubWidgetData) {
   const hydratedUrlRef = useRef<string | null>(null);
 
   useEffect(() => {
-    const target = parseGithubTarget(data.url);
+    const target = parseGithubTarget(url);
     setLive({
       kind: data.kind ?? (data.repoName ? 'repo' : target?.kind ?? 'user'),
       username: data.username || target?.username || '',
@@ -91,7 +93,7 @@ function useLiveGithub(data: GithubWidgetData) {
     });
   }, [
     data.kind,
-    data.url,
+    url,
     data.username,
     data.repoName,
     data.name,
@@ -109,7 +111,7 @@ function useLiveGithub(data: GithubWidgetData) {
 
   useEffect(() => {
     const target =
-      parseGithubTarget(data.url) ??
+      parseGithubTarget(url) ??
       (data.username ? parseGithubTarget(data.username) : null);
     if (!target) return;
 
@@ -153,7 +155,7 @@ function useLiveGithub(data: GithubWidgetData) {
       active = false;
     };
   }, [
-    data.url,
+    url,
     data.username,
     data.stars,
     data.description,
@@ -172,7 +174,7 @@ function useLiveGithub(data: GithubWidgetData) {
       ? `@${live.username}`
       : '';
   const href =
-    data.url ||
+    url ||
     (isRepo
       ? `https://github.com/${live.username}/${live.repoName}`
       : live.username

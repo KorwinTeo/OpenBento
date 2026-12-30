@@ -87,6 +87,15 @@ export function parseGithubTarget(input: string): GithubTarget | null {
   return null;
 }
 
+// Starter pages created before the URL field was standardized used profileUrl.
+export function resolveGithubUrl(data: { url?: unknown; profileUrl?: unknown }): string {
+  if (typeof data.url === 'string' && data.url.trim()) return data.url.trim();
+  if (typeof data.profileUrl === 'string') {
+    return parseGithubTarget(data.profileUrl)?.url ?? '';
+  }
+  return '';
+}
+
 export function parseGithubUsername(input: string): string | null {
   return parseGithubTarget(input)?.username ?? null;
 }

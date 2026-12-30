@@ -8,7 +8,7 @@ import {
   uploadImageFile,
   type WidgetEditorProps,
 } from '../../sdk';
-import { fetchGithubProfile, parseGithubTarget } from './fetchGithubData';
+import { fetchGithubProfile, parseGithubTarget, resolveGithubUrl } from './fetchGithubData';
 import type { GithubWidgetData } from './types';
 
 export function GithubEditor({
@@ -18,7 +18,7 @@ export function GithubEditor({
   const { locale, t } = useI18n();
   const isZh = locale === 'zh';
   const initialUrl =
-    data.url ||
+    resolveGithubUrl(data) ||
     (data.username
       ? data.kind === 'repo' && data.repoName
         ? `https://github.com/${data.username}/${data.repoName}`
