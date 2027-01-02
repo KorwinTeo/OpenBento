@@ -4,11 +4,13 @@ import {
   PAGE_THEMES,
   PRIMARY_THEMES,
   SEASON_THEMES,
+  WEATHER_THEMES,
   getCurrentSeasonTheme,
   hashCardVariant,
   isPageTheme,
   resolvePageTheme,
 } from '../src/core/theme/themes.ts';
+import { MESSAGES } from '../src/i18n/messages.ts';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import {
   clearWeatherCache,
@@ -44,9 +46,18 @@ test('PAGE_THEMES has unique ids and includes default, weather auto mode, 10 wea
   const weatherCount = PAGE_THEMES.filter((t) => t.category === 'weather').length;
   assert.equal(weatherCount, 10, 'Expected 10 weather themes');
   assert.deepEqual(
+    WEATHER_THEMES.map((t) => t.id),
+    PAGE_THEMES.filter((t) => t.category === 'weather').map((t) => t.id),
+  );
+  assert.equal(new Set(WEATHER_THEMES.map((t) => t.id)).size, 10, 'WEATHER_THEMES must have 10 unique ids');
+  assert.deepEqual(
     SEASON_THEMES.map((t) => t.id),
     ['spring', 'summer', 'autumn', 'winter'],
   );
+  assert.ok(MESSAGES.zh.themeManual.trim().length > 0, 'zh themeManual must be non-empty');
+  assert.ok(MESSAGES.zh.themeAuto.trim().length > 0, 'zh themeAuto must be non-empty');
+  assert.ok(MESSAGES.en.themeManual.trim().length > 0, 'en themeManual must be non-empty');
+  assert.ok(MESSAGES.en.themeAuto.trim().length > 0, 'en themeAuto must be non-empty');
   assert.deepEqual(
     PRIMARY_THEMES.map((t) => t.id),
     ['default', 'weather', 'season'],

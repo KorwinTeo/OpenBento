@@ -1,18 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
-  CircleOff,
-  Cloud,
-  CloudFog,
-  CloudHail,
-  CloudLightning,
-  CloudRain,
-  CloudSnow,
-  CloudSun,
-  Flower2,
-  Haze,
   LayoutGrid,
-  Leaf,
   Link2,
   Loader2,
   MapPin,
@@ -21,11 +10,7 @@ import {
   RefreshCw,
   RotateCcw,
   Smartphone,
-  Snowflake,
   Sparkles,
-  Sprout,
-  Sun,
-  Wind,
 } from 'lucide-react';
 import type { PageTheme } from '../sdk';
 import { useI18n } from '../i18n';
@@ -36,8 +21,11 @@ import { PlatformIcon } from '../widgets/music/PlatformIcons';
 import {
   PAGE_THEMES,
   PRIMARY_THEMES,
+  SEASON_THEMES,
+  WEATHER_THEMES,
   getCurrentSeasonTheme,
 } from './theme/themes';
+import { ThemeStatusIcon, ThemeTileIcon } from './theme/ThemeIcons';
 import type { LiveWeatherState } from './theme/useLiveWeatherTheme';
 
 export type PreviewMode = 'desktop' | 'mobile';
@@ -104,45 +92,6 @@ function DockTitleIcon() {
       </svg>
     </span>
   );
-}
-
-function ThemeIcon({ theme }: { theme: PageTheme }) {
-  switch (theme) {
-    case 'weather':
-      return <CloudSun className="h-3.5 w-3.5 text-[#2563EB]" strokeWidth={2.1} />;
-    case 'sunny':
-      return <Sun className="h-3.5 w-3.5 text-[#D97706]" strokeWidth={2.1} />;
-    case 'cloudy':
-      return <Cloud className="h-3.5 w-3.5 text-[#475569]" strokeWidth={2.1} />;
-    case 'fog':
-      return <CloudFog className="h-3.5 w-3.5 text-[#64748B]" strokeWidth={2.1} />;
-    case 'snow':
-      return <Snowflake className="h-3.5 w-3.5 text-[#2563EB]" strokeWidth={2.1} />;
-    case 'rain':
-      return <CloudRain className="h-3.5 w-3.5 text-[#3B82F6]" strokeWidth={2.1} />;
-    case 'thunderstorm':
-      return <CloudLightning className="h-3.5 w-3.5 text-[#E0E7FF]" strokeWidth={2.1} />;
-    case 'sleet':
-      return <CloudSnow className="h-3.5 w-3.5 text-[#0284C7]" strokeWidth={2.1} />;
-    case 'hail':
-      return <CloudHail className="h-3.5 w-3.5 text-[#0369A1]" strokeWidth={2.1} />;
-    case 'windy':
-      return <Wind className="h-3.5 w-3.5 text-[#0F766E]" strokeWidth={2.1} />;
-    case 'sandstorm':
-      return <Haze className="h-3.5 w-3.5 text-[#B45309]" strokeWidth={2.1} />;
-    case 'season':
-      return <Leaf className="h-3.5 w-3.5 text-[#0F766E]" strokeWidth={2.1} />;
-    case 'spring':
-      return <Flower2 className="h-3.5 w-3.5 text-[#DB2777]" strokeWidth={2.1} />;
-    case 'summer':
-      return <Sprout className="h-3.5 w-3.5 text-[#16A34A]" strokeWidth={2.1} />;
-    case 'autumn':
-      return <Leaf className="h-3.5 w-3.5 text-[#D97706]" strokeWidth={2.1} />;
-    case 'winter':
-      return <Snowflake className="h-3.5 w-3.5 text-[#0284C7]" strokeWidth={2.1} />;
-    default:
-      return <CircleOff className="h-3.5 w-3.5 text-[#737373]" strokeWidth={1.9} />;
-  }
 }
 
 interface PreviewDockProps {
@@ -231,6 +180,9 @@ export function PreviewDock({
 
   const primaryThemes = PRIMARY_THEMES;
   const currentSeason = getCurrentSeasonTheme();
+  const activeCategory = PAGE_THEMES.find((p) => p.id === theme)?.category;
+  const isWeatherMode = theme === 'weather' || activeCategory === 'weather';
+  const isSeasonMode = theme === 'season' || activeCategory === 'season';
 
   const handleSubmitLink = async () => {
     const trimmed = linkValue.trim();
@@ -320,7 +272,6 @@ export function PreviewDock({
             </div>
             <div className="grid grid-cols-3 gap-1.5">
               {primaryThemes.map((item) => {
-                const activeCategory = PAGE_THEMES.find((p) => p.id === theme)?.category;
                 const active =
                   item.id === theme ||
                   (item.id === 'weather' && activeCategory === 'weather') ||
@@ -336,15 +287,7 @@ export function PreviewDock({
                       active ? 'bg-black/[0.05] ring-1.5 ring-[#111111]' : ''
                     }`}
                   >
-                    <span
-                      className="flex h-8 w-8 items-center justify-center rounded-[10px] shadow-[0_1px_3px_rgba(0,0,0,0.08)]"
-                      style={{
-                        background: item.swatchBg,
-                        border: `1px solid ${item.swatchBorder}`,
-                      }}
-                    >
-                      <ThemeIcon theme={item.id} />
-                    </span>
+                    <ThemeTileIcon theme={item.id} />
                     <span
                       className={`whitespace-nowrap text-[11px] leading-none ${
                         active ? 'font-semibold text-[#111111]' : 'font-medium text-[#525252]'
@@ -357,54 +300,156 @@ export function PreviewDock({
               })}
             </div>
 
-            {theme === 'weather' && liveWeather && (
-              <div className="mt-2.5 flex items-center justify-between gap-2 rounded-[11px] bg-black/[0.035] px-2.5 py-2 text-[11.5px] text-[#525252]">
-                <div className="flex min-w-0 items-center gap-1.5">
-                  {liveWeather.isLoading ? (
-                    <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-[#2563EB]" />
-                  ) : liveWeather.resolvedTheme ? (
-                    <ThemeIcon theme={liveWeather.resolvedTheme} />
+            {isWeatherMode && (
+              <>
+                <div className="mt-2.5 flex h-10 items-center justify-between gap-2 rounded-[11px] bg-black/[0.035] px-2.5 text-[11.5px] text-[#525252]">
+                  {theme === 'weather' && liveWeather ? (
+                    <>
+                      <div className="flex min-w-0 items-center gap-1.5">
+                        {liveWeather.isLoading ? (
+                          <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-[#2563EB]" />
+                        ) : liveWeather.resolvedTheme ? (
+                          <ThemeStatusIcon theme={liveWeather.resolvedTheme} />
+                        ) : (
+                          <MapPin className="h-3.5 w-3.5 shrink-0 text-[#64748B]" />
+                        )}
+                        <span className="truncate font-medium text-[#111111]">
+                          {liveWeather.isLoading && !liveWeather.resolvedTheme
+                            ? t.themeWeatherLocating
+                            : [
+                                liveWeather.city,
+                                liveWeather.resolvedTheme
+                                  ? themeLabels[liveWeather.resolvedTheme]
+                                  : null,
+                                typeof liveWeather.tempC === 'number'
+                                  ? `${liveWeather.tempC}°C`
+                                  : null,
+                              ]
+                                .filter(Boolean)
+                                .join(' · ')}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={liveWeather.isLoading}
+                        onClick={liveWeather.refresh}
+                        aria-label={t.themeWeatherRefresh}
+                        title={t.themeWeatherRefresh}
+                        className="inline-flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-[7px] text-[#525252] transition-colors hover:bg-black/[0.06] hover:text-[#111111] disabled:opacity-45"
+                      >
+                        <RefreshCw
+                          className={`h-3 w-3 ${liveWeather.isLoading ? 'animate-spin' : ''}`}
+                        />
+                      </button>
+                    </>
                   ) : (
-                    <MapPin className="h-3.5 w-3.5 shrink-0 text-[#64748B]" />
+                    <>
+                      <div className="flex min-w-0 items-center gap-1.5">
+                        <ThemeStatusIcon theme={theme} />
+                        <span className="truncate font-medium text-[#111111]">
+                          {`${t.themeManual} · ${themeLabels[theme]}`}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => onChangeTheme('weather')}
+                        className="inline-flex h-6 shrink-0 cursor-pointer items-center rounded-[7px] bg-white px-2 text-[11px] font-medium text-[#111111] shadow-[0_1px_2px_rgba(0,0,0,0.06)] ring-1 ring-black/8 transition-colors hover:bg-black/[0.03]"
+                      >
+                        {t.themeAuto}
+                      </button>
+                    </>
                   )}
-                  <span className="truncate font-medium text-[#111111]">
-                    {liveWeather.isLoading && !liveWeather.resolvedTheme
-                      ? t.themeWeatherLocating
-                      : [
-                          liveWeather.city,
-                          liveWeather.resolvedTheme
-                            ? themeLabels[liveWeather.resolvedTheme]
-                            : null,
-                          typeof liveWeather.tempC === 'number'
-                            ? `${liveWeather.tempC}°C`
-                            : null,
-                        ]
-                          .filter(Boolean)
-                          .join(' · ')}
-                  </span>
                 </div>
-                <button
-                  type="button"
-                  disabled={liveWeather.isLoading}
-                  onClick={liveWeather.refresh}
-                  aria-label={t.themeWeatherRefresh}
-                  title={t.themeWeatherRefresh}
-                  className="inline-flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-[7px] text-[#525252] transition-colors hover:bg-black/[0.06] hover:text-[#111111] disabled:opacity-45"
-                >
-                  <RefreshCw
-                    className={`h-3 w-3 ${liveWeather.isLoading ? 'animate-spin' : ''}`}
-                  />
-                </button>
-              </div>
+
+                <div className="mt-2 grid grid-cols-5 gap-1">
+                  {WEATHER_THEMES.map((item) => {
+                    const selected = theme === item.id;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        role="menuitemradio"
+                        aria-checked={selected}
+                        onClick={() => onChangeTheme(item.id)}
+                        className={`flex cursor-pointer flex-col items-center gap-1 rounded-[10px] px-1 py-1.5 transition-all active:scale-[0.97] ${
+                          selected
+                            ? 'bg-black/[0.06] ring-1.5 ring-[#111111]'
+                            : 'hover:bg-black/[0.04]'
+                        }`}
+                      >
+                        <ThemeStatusIcon theme={item.id} />
+                        <span
+                          className={`whitespace-nowrap text-[10.5px] leading-none ${
+                            selected ? 'font-semibold text-[#111111]' : 'font-medium text-[#525252]'
+                          }`}
+                        >
+                          {themeLabels[item.id]}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </>
             )}
 
-            {theme === 'season' && (
-              <div className="mt-2.5 flex items-center gap-1.5 rounded-[11px] bg-black/[0.035] px-2.5 py-2 text-[11.5px] text-[#525252]">
-                <ThemeIcon theme={currentSeason} />
-                <span className="truncate font-medium text-[#111111]">
-                  {`${t.themeSeasonCurrent} · ${themeLabels[currentSeason]}`}
-                </span>
-              </div>
+            {isSeasonMode && (
+              <>
+                <div className="mt-2.5 flex h-10 items-center justify-between gap-2 rounded-[11px] bg-black/[0.035] px-2.5 text-[11.5px] text-[#525252]">
+                  {theme === 'season' ? (
+                    <div className="flex min-w-0 items-center gap-1.5">
+                      <ThemeStatusIcon theme={currentSeason} />
+                      <span className="truncate font-medium text-[#111111]">
+                        {`${t.themeSeasonCurrent} · ${themeLabels[currentSeason]}`}
+                      </span>
+                    </div>
+                  ) : (
+                    <>
+                      <div className="flex min-w-0 items-center gap-1.5">
+                        <ThemeStatusIcon theme={theme} />
+                        <span className="truncate font-medium text-[#111111]">
+                          {`${t.themeManual} · ${themeLabels[theme]}`}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => onChangeTheme('season')}
+                        className="inline-flex h-6 shrink-0 cursor-pointer items-center rounded-[7px] bg-white px-2 text-[11px] font-medium text-[#111111] shadow-[0_1px_2px_rgba(0,0,0,0.06)] ring-1 ring-black/8 transition-colors hover:bg-black/[0.03]"
+                      >
+                        {t.themeAuto}
+                      </button>
+                    </>
+                  )}
+                </div>
+
+                <div className="mt-2 grid grid-cols-4 gap-1.5">
+                  {SEASON_THEMES.map((item) => {
+                    const selected = theme === item.id;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        role="menuitemradio"
+                        aria-checked={selected}
+                        onClick={() => onChangeTheme(item.id)}
+                        className={`flex cursor-pointer flex-col items-center gap-1 rounded-[10px] px-1 py-1.5 transition-all active:scale-[0.97] ${
+                          selected
+                            ? 'bg-black/[0.06] ring-1.5 ring-[#111111]'
+                            : 'hover:bg-black/[0.04]'
+                        }`}
+                      >
+                        <ThemeStatusIcon theme={item.id} />
+                        <span
+                          className={`whitespace-nowrap text-[10.5px] leading-none ${
+                            selected ? 'font-semibold text-[#111111]' : 'font-medium text-[#525252]'
+                          }`}
+                        >
+                          {themeLabels[item.id]}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </>
             )}
           </motion.div>
         )}

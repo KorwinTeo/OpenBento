@@ -201,39 +201,60 @@
 }
 
 [data-theme="spring"] {
-  --bento-canvas: #faf9f5;
-  --bento-shadow-rest: 0 4px 14px rgba(140, 108, 98, 0.07), 0 1px 3px rgba(15, 23, 42, 0.03);
+  --bento-canvas: #f5faf3;
+  --bento-shadow-rest: 0 4px 14px rgba(84, 126, 88, 0.07), 0 1px 3px rgba(15, 23, 42, 0.03);
   --bento-shadow-hover:
-    0 14px 28px -10px rgba(190, 120, 130, 0.16),
+    0 14px 28px -10px rgba(96, 158, 102, 0.16),
     0 4px 10px -2px rgba(15, 23, 42, 0.04);
 }
 
 [data-theme="spring"] .widget-surface:not(.tone-dark) {
-  border-color: rgba(190, 130, 138, 0.22);
+  border-color: rgba(104, 166, 110, 0.24);
 }
 
 [data-theme="summer"] {
-  --bento-canvas: #eef7f5;
-  --bento-shadow-rest: 0 4px 14px rgba(20, 110, 105, 0.09), 0 1px 3px rgba(15, 23, 42, 0.03);
+  --bento-canvas: #faf4e8;
+  --bento-shadow-rest: 0 4px 14px rgba(154, 124, 86, 0.08), 0 1px 3px rgba(15, 23, 42, 0.03);
   --bento-shadow-hover:
-    0 14px 28px -10px rgba(20, 110, 105, 0.18),
+    0 14px 28px -10px rgba(14, 165, 164, 0.16),
     0 4px 10px -2px rgba(15, 23, 42, 0.04);
 }
 
 [data-theme="summer"] .widget-surface:not(.tone-dark) {
-  border-color: rgba(45, 138, 128, 0.2);
+  border-color: rgba(186, 154, 112, 0.24);
 }
 
 [data-theme="autumn"] {
-  --bento-canvas: #f7f1e8;
-  --bento-shadow-rest: 0 5px 16px rgba(120, 62, 20, 0.1), 0 1px 3px rgba(120, 53, 15, 0.04);
+  --bento-canvas: #111a2e;
+  --bento-shadow-rest: 0 8px 22px rgba(4, 8, 18, 0.42), 0 1px 3px rgba(0, 0, 0, 0.25);
   --bento-shadow-hover:
-    0 16px 32px -10px rgba(160, 82, 22, 0.2),
-    0 4px 10px -2px rgba(120, 53, 15, 0.06);
+    0 18px 36px -10px rgba(4, 8, 18, 0.56),
+    0 0 0 1px rgba(253, 230, 138, 0.24);
 }
 
 [data-theme="autumn"] .widget-surface:not(.tone-dark) {
-  border-color: rgba(180, 110, 55, 0.24);
+  border-color: rgba(254, 240, 199, 0.16);
+}
+
+[data-theme="autumn"] header h1,
+[data-theme="autumn"] header input {
+  color: #f8fafc;
+}
+
+[data-theme="autumn"] header p,
+[data-theme="autumn"] header textarea {
+  color: #cbd5e1;
+}
+
+[data-theme="autumn"] section h2,
+[data-theme="autumn"] section input {
+  color: #f1f5f9;
+}
+
+[data-theme="autumn"] header input::placeholder,
+[data-theme="autumn"] header textarea::placeholder,
+[data-theme="autumn"] section input::placeholder {
+  color: #94a3b8;
 }
 
 [data-theme="winter"] {

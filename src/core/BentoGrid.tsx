@@ -210,6 +210,7 @@ function formatFloatingTransform(s: Pick<DragSession, 'originRect' | 'dx' | 'dy'
 
 interface SectionBlockProps {
   section: PageSection;
+  sectionIndex: number;
   theme: ResolvedPageTheme;
   forceMobile: boolean;
   editMode: boolean;
@@ -227,6 +228,7 @@ interface SectionBlockProps {
 
 function SectionBlock({
   section,
+  sectionIndex,
   theme,
   forceMobile,
   editMode,
@@ -555,7 +557,11 @@ function SectionBlock({
       <div className="relative">
         {theme === 'spring' && (
           <Suspense fallback={null}>
-            <SpringPeachTreeCanvas gridRef={gridRef} layoutKey={springLayoutKey} />
+            <SpringPeachTreeCanvas
+              gridRef={gridRef}
+              layoutKey={springLayoutKey}
+              enableSwallows={sectionIndex === 0 && !forceMobile}
+            />
           </Suspense>
         )}
         {theme === 'summer' && (
@@ -857,10 +863,11 @@ export function BentoGrid({
   return (
     <main className="min-w-0 flex-1 space-y-12">
       <h2 className="sr-only">{locale === 'zh' ? '内容卡片' : 'Content'}</h2>
-      {sections.map((section) => (
+      {sections.map((section, idx) => (
         <SectionBlock
           key={section.id}
           section={section}
+          sectionIndex={idx}
           theme={theme}
           forceMobile={forceMobile}
           editMode={editMode}

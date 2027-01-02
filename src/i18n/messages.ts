@@ -92,6 +92,8 @@ export interface Messages {
   themeSummer: string;
   themeAutumn: string;
   themeWinter: string;
+  themeManual: string;
+  themeAuto: string;
   themeChanged: (name: string) => string;
 
   // Shared widget editor labels
@@ -200,6 +202,8 @@ const zh: Messages = {
   themeSummer: '夏',
   themeAutumn: '秋',
   themeWinter: '冬',
+  themeManual: '手动',
+  themeAuto: '自动',
   themeChanged: (name) => `已切换为「${name}」主题`,
 
   editorName: '昵称',
@@ -311,6 +315,8 @@ const en: Messages = {
   themeSummer: 'Summer',
   themeAutumn: 'Autumn',
   themeWinter: 'Winter',
+  themeManual: 'Manual',
+  themeAuto: 'Auto',
   themeChanged: (name) => `Theme set to ${name}`,
 
   editorName: 'Name',

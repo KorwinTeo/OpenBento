@@ -1,688 +1,1129 @@
 import { memo, useEffect, useRef, type RefObject } from 'react';
 import {
-  createOffscreenCanvas,
   createRng,
-  easeOutBack,
   easeOutCubic,
   getAdaptiveDpr,
   measureCardRects,
-  sampleGnarledSpline,
-  type SplinePt,
+  type MeasuredCardRect,
 } from './canvasUtils';
 
 interface SpringPeachTreeCanvasProps {
   gridRef: RefObject<HTMLDivElement | null>;
   layoutKey: string;
+  enableSwallows?: boolean;
 }
 
-interface TreeBranch {
-  pts: SplinePt[];
-  cumLen: number[];
-  totalLen: number;
-  depth: number;
-  delay: number;
-  duration: number;
-  growth: number;
-  lenticels: Array<{ idx: number; off: number; len: number }>;
+interface WillowLeaf {
+  t: number;
+  side: -1 | 1;
+  len: number;
+  width: number;
+  tilt: number;
+  color: string;
+  phase: number;
 }
 
-interface BlossomNode {
-  x: number;
-  y: number;
-  r: number;
-  rot: number;
+interface WillowStrand {
+  anchorX: number;
+  anchorY: number;
+  length: number;
+  swayAmp: number;
+  swaySpeed: number;
+  phase: number;
+  bendOffset: number;
+  bendVel: number;
+  stemColor: string;
+  stemWidth: number;
+  alpha: number;
   delay: number;
   dur: number;
-  progress: number;
-  isBud: boolean;
-  tone: number; // 0 rich rose, 1 soft peach-pink, 2 pale blush
-  jitter: number[];
+  growth: number;
+  leaves: WillowLeaf[];
+  detachCooldown: number;
 }
 
-interface LeafNode {
-  x: number;
-  y: number;
-  angle: number;
-  len: number;
-  delay: number;
-  progress: number;
-  tone: number;
-}
-
-interface DriftPetal {
+interface DetachedLeaf {
   x: number;
   y: number;
   vx: number;
   vy: number;
-  size: number;
-  angle: number;
+  len: number;
+  width: number;
+  rot: number;
   spin: number;
-  phase: number;
   alpha: number;
   color: string;
+  age: number;
+  maxAge: number;
 }
 
-const PAD_X = 40;
-const PAD_Y = 32;
+type SwallowState = 'idle' | 'gliding' | 'landing' | 'perched' | 'departing';
 
+interface Swallow {
+  state: SwallowState;
+  x: number; // viewport X
+  y: number; // viewport Y
+  vx: number;
+  vy: number;
+  facing: 1 | -1;
+  wingPhase: number;
+  wingMode: 'flap' | 'glide';
+  wingModeTimer: number;
+  tailSpread: number; // 0 streamlined -> 1 wide braking/turn spread
+  scale: number;
+  timer: number;
+  curveAmp: number;
+  curveFreq: number;
+  curvePhase: number;
+  baseLaneY: number;
+  targetX: number; // viewport X
+  targetY: number; // viewport Y
+  exitX: number;
+  exitY: number;
+  perchCardIdx: number;
+  perchRelX: number; // offset from card left edge
+  perchMinRelX: number;
+  perchMaxRelX: number;
+  hopTimer: number;
+  hopActive: boolean;
+  hopStartX: number;
+  hopTargetX: number;
+  hopProgress: number;
+  headAngle: number;
+  headTarget: number;
+  headTimer: number;
+  tailFlick: number;
+  tailFlickTimer: number;
+  willLand: boolean;
+  flareActive: boolean;
+}
+
+const PAD_X = 80;
+const PAD_Y = 64;
+const MAX_DETACHED = 14;
+
+const WILLOW_LEAF_COLORS = ['#A6DA8C', '#85C77E', '#6EB46E', '#C4E8A4'];
+const STEM_COLORS = ['#8BB980', '#74A86D', '#99C28E'];
+
+function drawWillowLeaf(
+  ctx: CanvasRenderingContext2D,
+  len: number,
+  width: number,
+  color: string,
+) {
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.moveTo(0, 0);
+  ctx.quadraticCurveTo(len * 0.42, -width, len, 0);
+  ctx.quadraticCurveTo(len * 0.42, width, 0, 0);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.strokeStyle = 'rgba(244, 255, 236, 0.58)';
+  ctx.lineWidth = 0.5;
+  ctx.beginPath();
+  ctx.moveTo(len * 0.1, 0);
+  ctx.lineTo(len * 0.85, 0);
+  ctx.stroke();
+}
+
+/**
+ * Draw one articulated 2-segment Barn Swallow scythe wing.
+ * `beat` in [-1 (downstroke), +1 (upstroke)].
+ */
+function drawScytheWing(
+  ctx: CanvasRenderingContext2D,
+  beat: number,
+  isFar: boolean,
+  bank: number,
+) {
+  const wristX = 1.6 - Math.abs(beat) * 1.1;
+  const wristY = (isFar ? -5.8 : -7.6) * beat - (isFar ? 2.4 : 0.8) + bank * 2.5;
+  const tipX = -11.5 - (1 - Math.abs(beat)) * 2.2;
+  const tipY = (isFar ? -15.5 : -20.5) * beat - (isFar ? 4.8 : 2.2) + bank * 5;
+  const trailX = -5.2;
+  const trailY = -0.6 + (isFar ? -1.4 : 0);
+
+  ctx.fillStyle = isFar ? '#263449' : '#121B2B';
+  ctx.beginPath();
+  // Leading edge: shoulder -> bent wrist -> needle-sharp outer primary tip
+  ctx.moveTo(3.8, -0.6);
+  ctx.quadraticCurveTo(3.2, wristY * 0.55, wristX, wristY);
+  ctx.quadraticCurveTo(wristX - 5.2, tipY * 0.94, tipX, tipY);
+  // Trailing edge: concave swept scythe curve back to body
+  ctx.quadraticCurveTo(-5.8, tipY * 0.42 + wristY * 0.18, trailX, trailY);
+  ctx.closePath();
+  ctx.fill();
+
+  if (!isFar) {
+    // Subtle iridescent blue-black sheen along wing leading edge
+    ctx.strokeStyle = 'rgba(148, 179, 214, 0.28)';
+    ctx.lineWidth = 0.65;
+    ctx.beginPath();
+    ctx.moveTo(3.6, -0.7);
+    ctx.quadraticCurveTo(3.0, wristY * 0.55, wristX, wristY);
+    ctx.stroke();
+  }
+}
+
+/**
+ * Authentic streamlined Barn Swallow in flight.
+ * Faces +X in local space; rotated along velocity vector with smooth banking.
+ */
+function drawFlyingSwallow(ctx: CanvasRenderingContext2D, sw: Swallow) {
+  const speed = Math.hypot(sw.vx, sw.vy);
+  const angle = Math.atan2(sw.vy, sw.vx);
+  const wingBeat =
+    sw.wingMode === 'glide'
+      ? 0.26 + Math.sin(sw.wingPhase * 0.35) * 0.06
+      : Math.sin(sw.wingPhase);
+  const bank = Math.max(-0.4, Math.min(0.4, sw.vy / Math.max(90, speed)));
+  const forkSpread = 2.6 + sw.tailSpread * 5.6;
+
+  ctx.save();
+  ctx.translate(sw.x, sw.y);
+  ctx.rotate(angle);
+  if (sw.vx < 0) {
+    ctx.scale(1, -1);
+  }
+  ctx.scale(sw.scale, sw.scale);
+
+  // Far scythe wing behind body
+  drawScytheWing(ctx, wingBeat * 0.88, true, -bank);
+
+  // Long deeply-forked scissor tail streamers (signature Barn Swallow feature)
+  ctx.fillStyle = '#162032';
+  ctx.beginPath();
+  ctx.moveTo(-6.2, -0.9);
+  ctx.lineTo(-22.5, -forkSpread);
+  ctx.lineTo(-14.2, -0.9);
+  ctx.lineTo(-12.2, 0.2);
+  ctx.lineTo(-14.2, 1.3);
+  ctx.lineTo(-22.5, forkSpread * 0.96);
+  ctx.lineTo(-6.2, 1.5);
+  ctx.closePath();
+  ctx.fill();
+
+  // Streamlined teardrop fuselage (continuous head -> back -> tail)
+  ctx.fillStyle = '#162032';
+  ctx.beginPath();
+  ctx.moveTo(10.8, -0.1); // pointed forehead
+  ctx.bezierCurveTo(8.5, -3.1, 1.5, -3.2, -7.2, -1.0);
+  ctx.lineTo(-7.2, 1.4);
+  ctx.bezierCurveTo(1.2, 3.3, 8.2, 2.7, 10.8, 0.5);
+  ctx.closePath();
+  ctx.fill();
+
+  // Clean snow-white underparts (chest & belly)
+  ctx.fillStyle = '#F8FAFC';
+  ctx.beginPath();
+  ctx.moveTo(6.2, 1.1);
+  ctx.quadraticCurveTo(0.8, 3.15, -5.8, 1.25);
+  ctx.quadraticCurveTo(0.5, 1.35, 6.2, 1.1);
+  ctx.closePath();
+  ctx.fill();
+
+  // Subtle dark breast band separating throat & white belly
+  ctx.fillStyle = '#1E293B';
+  ctx.beginPath();
+  ctx.ellipse(5.8, 0.85, 1.4, 1.35, 0.35, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Warm chestnut throat & tiny forehead flash
+  ctx.fillStyle = '#B85A3F';
+  ctx.beginPath();
+  ctx.ellipse(7.8, 0.75, 1.85, 1.1, 0.15, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Fine dark pointed bill
+  ctx.fillStyle = '#0B1120';
+  ctx.beginPath();
+  ctx.moveTo(10.2, -0.5);
+  ctx.lineTo(13.2, 0.15);
+  ctx.lineTo(10.2, 0.75);
+  ctx.closePath();
+  ctx.fill();
+
+  // Near scythe wing in front of body
+  drawScytheWing(ctx, wingBeat, false, bank);
+
+  ctx.restore();
+}
+
+/**
+ * Authentic perched Barn Swallow matching real side-profile silhouette:
+ * - Short delicate legs tucked slightly forward gripping the card top rim (y = 0)
+ * - Plump rounded snow-white chest & belly
+ * - Continuous sleek metallic navy-indigo crown -> back -> long pointed folded wing
+ * - Ultra-slender forked tail streamers extending DOWN-and-back along the same ~34° line
+ * - Flush chestnut forehead & throat tucked neatly inside the head/breast contour
+ */
+function drawPerchedSwallow(ctx: CanvasRenderingContext2D, sw: Swallow) {
+  const hopLift = sw.hopActive ? Math.sin(sw.hopProgress * Math.PI) * 9 : 0;
+
+  ctx.save();
+  ctx.translate(sw.x, sw.y - hopLift);
+
+  // Soft contact shadow directly under feet on card top edge
+  const shadowScale = Math.max(0.42, 1 - hopLift / 18);
+  ctx.save();
+  ctx.translate(0, hopLift + 0.5);
+  ctx.fillStyle = `rgba(15, 23, 42, ${(0.18 * shadowScale).toFixed(3)})`;
+  ctx.beginPath();
+  ctx.ellipse(0.5, 0, 7.2 * shadowScale, 1.6 * shadowScale, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
+  ctx.scale(sw.facing * sw.scale, sw.scale);
+
+  // Short delicate legs & tiny toes gripping y = 0 directly
+  ctx.strokeStyle = '#334155';
+  ctx.lineWidth = 0.9;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(-0.4, -2.8);
+  ctx.lineTo(0.8, -0.3);
+  ctx.moveTo(-0.1, -0.2);
+  ctx.lineTo(2.1, -0.1);
+  ctx.moveTo(1.1, -2.6);
+  ctx.lineTo(2.1, -0.3);
+  ctx.stroke();
+
+  // Ultra-slender forked tail streamers extending DOWN-and-back along the body line
+  ctx.save();
+  ctx.translate(-5.8, -4.1);
+  ctx.rotate(sw.tailFlick);
+  ctx.fillStyle = '#131B2E';
+  // Outer/lower streamer dipping cleanly below card top rim
+  ctx.beginPath();
+  ctx.moveTo(1.0, -0.7);
+  ctx.lineTo(-16.8, 10.6);
+  ctx.lineTo(-6.2, 2.3);
+  ctx.lineTo(-1.0, 0.9);
+  ctx.closePath();
+  ctx.fill();
+  // Second slender streamer tucked right alongside
+  ctx.beginPath();
+  ctx.moveTo(1.2, -0.3);
+  ctx.lineTo(-14.6, 9.6);
+  ctx.lineTo(-5.8, 3.0);
+  ctx.lineTo(-0.6, 1.0);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+
+  // Subtle underside pale vent curving into the base of the tail
+  ctx.fillStyle = '#E2E8F0';
+  ctx.beginPath();
+  ctx.moveTo(-2.2, -2.4);
+  ctx.quadraticCurveTo(-5.4, -2.2, -7.8, -1.6);
+  ctx.lineTo(-4.8, -4.5);
+  ctx.closePath();
+  ctx.fill();
+
+  // Plump rounded snow-white chest & belly (signature bright front curve)
+  ctx.fillStyle = '#FFFFFF';
+  ctx.beginPath();
+  ctx.moveTo(3.4, -10.8);
+  ctx.bezierCurveTo(6.2, -7.6, 5.2, -3.1, 0.6, -2.3);
+  ctx.bezierCurveTo(-2.6, -2.0, -4.8, -3.2, -5.6, -4.8);
+  ctx.lineTo(1.2, -10.6);
+  ctx.closePath();
+  ctx.fill();
+
+  // Soft cool underside shading on lower belly
+  ctx.fillStyle = 'rgba(148, 163, 184, 0.22)';
+  ctx.beginPath();
+  ctx.moveTo(3.8, -5.2);
+  ctx.bezierCurveTo(2.4, -2.6, -1.8, -1.8, -5.2, -4.2);
+  ctx.quadraticCurveTo(-1.2, -3.0, 3.8, -5.2);
+  ctx.closePath();
+  ctx.fill();
+
+  // Continuous sleek metallic navy-indigo back & shoulder silhouette
+  ctx.fillStyle = '#1D2944';
+  ctx.beginPath();
+  ctx.moveTo(1.2, -12.6); // nape
+  ctx.bezierCurveTo(-1.8, -11.4, -5.8, -8.2, -9.8, -3.6); // smooth diagonal back
+  ctx.lineTo(-5.0, -3.6);
+  ctx.bezierCurveTo(-2.2, -5.6, 1.2, -8.4, 3.2, -10.6);
+  ctx.closePath();
+  ctx.fill();
+
+  // Long pointed folded wing extending cleanly past the rump along the same ~34° line
+  ctx.fillStyle = '#131B2E';
+  ctx.beginPath();
+  ctx.moveTo(1.6, -10.8); // shoulder
+  ctx.quadraticCurveTo(-5.2, -7.2, -14.8, 1.2); // needle-sharp folded primary tip
+  ctx.quadraticCurveTo(-7.6, -2.0, -4.0, -4.2);
+  ctx.quadraticCurveTo(-0.4, -6.6, 2.8, -9.8);
+  ctx.closePath();
+  ctx.fill();
+
+  // Secondary feather sheen & subtle wingbar highlight
+  ctx.strokeStyle = 'rgba(91, 122, 178, 0.42)';
+  ctx.lineWidth = 0.7;
+  ctx.beginPath();
+  ctx.moveTo(0.8, -10.6);
+  ctx.quadraticCurveTo(-4.8, -7.4, -10.2, -2.6);
+  ctx.stroke();
+
+  // Crisp dark navy breast band separating throat & white chest
+  ctx.fillStyle = '#131B2E';
+  ctx.beginPath();
+  ctx.moveTo(3.4, -11.0);
+  ctx.quadraticCurveTo(4.2, -9.8, 2.8, -8.9);
+  ctx.quadraticCurveTo(1.8, -9.9, 2.0, -11.2);
+  ctx.closePath();
+  ctx.fill();
+
+  // Sleek continuous head (clamped gentle tilt so it stays fused to the neck)
+  ctx.save();
+  ctx.translate(2.5, -12.6);
+  ctx.rotate(sw.headAngle);
+
+  // Crown & cheek (metallic navy)
+  ctx.fillStyle = '#1D2944';
+  ctx.beginPath();
+  ctx.moveTo(-2.2, 0.2);
+  ctx.bezierCurveTo(-2.0, -2.9, 1.4, -3.5, 3.6, -1.6);
+  ctx.lineTo(3.4, 1.1);
+  ctx.quadraticCurveTo(1.0, 2.6, -1.8, 1.4);
+  ctx.closePath();
+  ctx.fill();
+
+  // Subtle cobalt crown highlight
+  ctx.strokeStyle = 'rgba(91, 122, 178, 0.38)';
+  ctx.lineWidth = 0.65;
+  ctx.beginPath();
+  ctx.arc(0.8, -0.3, 2.4, -Math.PI * 0.85, -Math.PI * 0.18);
+  ctx.stroke();
+
+  // Flush chestnut throat tucked neatly inside face contour (no protruding blob)
+  ctx.fillStyle = '#B5492A';
+  ctx.beginPath();
+  ctx.moveTo(0.6, 0.2);
+  ctx.lineTo(3.5, 0.0);
+  ctx.quadraticCurveTo(3.3, 2.2, 1.0, 2.2);
+  ctx.quadraticCurveTo(0.2, 1.4, 0.6, 0.2);
+  ctx.closePath();
+  ctx.fill();
+
+  // Flush chestnut forehead patch right above the bill
+  ctx.fillStyle = '#B5492A';
+  ctx.beginPath();
+  ctx.ellipse(2.9, -1.25, 1.15, 0.68, 0.35, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Dark eye & crisp tiny white catchlight
+  ctx.fillStyle = '#090D16';
+  ctx.beginPath();
+  ctx.arc(1.9, -0.65, 0.82, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#FFFFFF';
+  ctx.beginPath();
+  ctx.arc(2.15, -0.9, 0.28, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Short delicate pointed bill
+  ctx.fillStyle = '#0F172A';
+  ctx.beginPath();
+  ctx.moveTo(3.4, -0.9);
+  ctx.lineTo(6.1, -0.35);
+  ctx.lineTo(3.4, 0.15);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.restore();
+  ctx.restore();
+}
+
+/**
+ * Spring · 柳树发芽 · 柳枝飘扬 + 春燕穿梭
+ * - Canvas 1 (z-[1]): All willow strands strictly anchored at anchorY = 0 (no floating segments).
+ * - Canvas 2 (fixed inset-0 z-[25]): Full-viewport agile Barn Swallows that enter/exit strictly
+ *   beyond the real window edges, brush willow strands in flight, swoop upward to land on card
+ *   top edges, take snappy hops/head-turns, and dart away when startled by the cursor.
+ */
 export const SpringPeachTreeCanvas = memo(function SpringPeachTreeCanvas({
   gridRef,
   layoutKey,
+  enableSwallows = true,
 }: SpringPeachTreeCanvasProps) {
-  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const willowCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const swallowCanvasRef = useRef<HTMLCanvasElement | null>(null);
 
   useEffect(() => {
-    const canvas = canvasRef.current;
+    const willowCanvas = willowCanvasRef.current;
+    const swallowCanvas = enableSwallows ? swallowCanvasRef.current : null;
     const gridEl = gridRef.current;
-    if (!canvas || !gridEl) return;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
+    if (!willowCanvas || !gridEl) return;
+    if (enableSwallows && !swallowCanvas) return;
+    const wCtx = willowCanvas.getContext('2d');
+    const sCtx = swallowCanvas ? swallowCanvas.getContext('2d') : null;
+    if (!wCtx) return;
+    if (enableSwallows && !sCtx) return;
 
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    let width = 0;
-    let height = 0;
-    let dpr = 1;
+    let wWidth = 0;
+    let wHeight = 0;
+    let vpWidth = window.innerWidth;
+    let vpHeight = window.innerHeight;
+    let wDpr = 1;
+    let vpDpr = 1;
     let rafId = 0;
     let lastTime = performance.now();
     let elapsed = 0;
-    let petalTimer = 0;
 
-    let branches: TreeBranch[] = [];
-    let blossoms: BlossomNode[] = [];
-    let leaves: LeafNode[] = [];
-    let driftPetals: DriftPetal[] = [];
-    let staticCanvas: HTMLCanvasElement | null = null;
-    let staticBaked = false;
+    let cardRects: MeasuredCardRect[] = []; // local to willowCanvas
+    let strands: WillowStrand[] = [];
+    let detached: DetachedLeaf[] = [];
+    let swallows: Swallow[] = [];
+
+    let pointerClientX = -9999;
+    let pointerClientY = -9999;
+    let prevPointerClientX = -9999;
+    let pointerActive = false;
+    let cachedWillowRect: DOMRect | null = null;
     let isVisible = true;
+    let hasBuilt = false;
 
-    const buildTreeForCards = () => {
-      const rng = createRng(20260405);
-      branches = [];
-      blossoms = [];
-      leaves = [];
-      driftPetals = [];
-      staticCanvas = null;
-      staticBaked = false;
+    const refreshWillowRect = () => {
+      cachedWillowRect = willowCanvas.getBoundingClientRect();
+    };
+
+    const getCardViewportRect = (ci: number) => {
+      const r = cardRects[ci];
+      const wRect = cachedWillowRect;
+      if (!r || !wRect) return null;
+      return {
+        left: wRect.left + r.left,
+        right: wRect.left + r.right,
+        top: wRect.top + r.top,
+        bottom: wRect.top + r.bottom,
+      };
+    };
+
+    const buildStrand = (
+      anchorX: number,
+      length: number,
+      depth: 'near' | 'far',
+      delay: number,
+      rng: () => number,
+    ): WillowStrand => {
+      const leafCount = Math.max(5, Math.round(length / 22));
+      const leaves: WillowLeaf[] = [];
+      for (let i = 0; i < leafCount; i++) {
+        const t = 0.1 + (0.86 * i) / Math.max(1, leafCount - 1) + (rng() - 0.5) * 0.03;
+        const clampedT = Math.max(0.08, Math.min(0.97, t));
+        const taper = 1 - clampedT * 0.28;
+        leaves.push({
+          t: clampedT,
+          side: i % 2 === 0 ? -1 : 1,
+          len: (7.5 + rng() * 5.2) * taper,
+          width: (2.2 + rng() * 1.1) * taper,
+          tilt: 0.34 + rng() * 0.32,
+          color: WILLOW_LEAF_COLORS[Math.floor(rng() * WILLOW_LEAF_COLORS.length)],
+          phase: rng() * Math.PI * 2,
+        });
+      }
+
+      return {
+        anchorX,
+        anchorY: 0,
+        length,
+        swayAmp: (depth === 'near' ? 14 : 9) + rng() * 10,
+        swaySpeed: 0.72 + rng() * 0.42,
+        phase: rng() * Math.PI * 2,
+        bendOffset: 0,
+        bendVel: 0,
+        stemColor: STEM_COLORS[Math.floor(rng() * STEM_COLORS.length)],
+        stemWidth: depth === 'near' ? 1.35 : 0.95,
+        alpha: depth === 'near' ? 0.68 + rng() * 0.18 : 0.36 + rng() * 0.18,
+        delay,
+        dur: 0.95 + rng() * 0.45,
+        growth: reducedMotion || hasBuilt ? 1 : 0,
+        leaves,
+        detachCooldown: 0,
+      };
+    };
+
+    const createIdleSwallow = (initialDelay: number, scale: number): Swallow => ({
+      state: 'idle',
+      x: -140,
+      y: 120,
+      vx: 0,
+      vy: 0,
+      facing: 1,
+      wingPhase: 0,
+      wingMode: 'flap',
+      wingModeTimer: 0.6,
+      tailSpread: 0,
+      scale,
+      timer: initialDelay,
+      curveAmp: 46,
+      curveFreq: 1.6,
+      curvePhase: 0,
+      baseLaneY: 140,
+      targetX: 0,
+      targetY: 0,
+      exitX: 0,
+      exitY: 0,
+      perchCardIdx: -1,
+      perchRelX: 0,
+      perchMinRelX: 28,
+      perchMaxRelX: 120,
+      hopTimer: 0,
+      hopActive: false,
+      hopStartX: 0,
+      hopTargetX: 0,
+      hopProgress: 0,
+      headAngle: 0,
+      headTarget: 0,
+      headTimer: 1.2,
+      tailFlick: 0,
+      tailFlickTimer: 2.0,
+      willLand: true,
+      flareActive: false,
+    });
+
+    const buildWillows = () => {
+      const rng = createRng(20260321);
+      strands = [];
+      detached = [];
       elapsed = 0;
-      petalTimer = 0;
 
-      const cardRects = measureCardRects(gridEl, PAD_X, PAD_Y);
+      cardRects = measureCardRects(gridEl, PAD_X, PAD_Y);
 
-      const addBranch = (
-        anchors: Array<{ x: number; y: number }>,
-        startW: number,
-        endW: number,
-        depth: number,
-        delay: number,
-        duration: number,
-        gnarlAmp: number,
-      ): TreeBranch => {
-        const sampled = sampleGnarledSpline(
-          anchors,
-          startW,
-          endW,
-          gnarlAmp,
-          rng,
-          depth === 0 ? 18 : 12,
-        );
-        const lenticels: Array<{ idx: number; off: number; len: number }> = [];
-        if (depth <= 1) {
-          for (let i = 4; i < sampled.pts.length - 4; i += Math.floor(6 + rng() * 5)) {
-            lenticels.push({
-              idx: i,
-              off: (rng() - 0.5) * 0.45,
-              len: 3.5 + rng() * 4.5,
-            });
-          }
-        }
-        const b: TreeBranch = {
-          ...sampled,
-          depth,
-          delay,
-          duration,
-          growth: reducedMotion ? 1 : 0,
-          lenticels,
-        };
-        branches.push(b);
-        return b;
+      const totalTop = wWidth < 640 ? 9 : 15;
+      for (let i = 0; i < totalTop; i++) {
+        const frac = totalTop > 1 ? i / (totalTop - 1) : 0.5;
+        const x = 18 + frac * (wWidth - 36) + (rng() - 0.5) * 20;
+        const edgeBias = Math.pow(Math.abs(frac - 0.5) * 2, 1.45);
+        const baseLen = 85 + rng() * 70;
+        const sideExtra = edgeBias * (175 + rng() * 90);
+        const len = Math.min(wHeight * 0.72, baseLen + sideExtra);
+        const depth = edgeBias > 0.45 || rng() < 0.5 ? 'near' : 'far';
+        strands.push(buildStrand(x, len, depth, i * 0.055, rng));
+      }
+
+      if (enableSwallows && swallows.length === 0) {
+        swallows = [
+          createIdleSwallow(1.6, 1.02),
+          createIdleSwallow(6.2, 0.88),
+        ];
+      }
+      hasBuilt = true;
+    };
+
+    const sampleStrandPoint = (s: WillowStrand, t: number, growFactor: number) => {
+      const effT = t * growFactor;
+      const sway =
+        Math.sin(elapsed * s.swaySpeed + s.phase + effT * 2.1) * s.swayAmp * Math.pow(effT, 1.35);
+      const brush = s.bendOffset * Math.pow(effT, 1.45);
+      return {
+        x: s.anchorX + sway + brush,
+        y: s.anchorY + s.length * effT,
       };
+    };
 
-      const canPlaceBlossom = (x: number, y: number, minDist = 10) => {
-        if (x < 6 || x > width - 6 || y < 6 || y > height - 6) return false;
-        for (const bl of blossoms) {
-          if (Math.hypot(bl.x - x, bl.y - y) < minDist) return false;
+    const brushStrandsFromViewport = (
+      vxClient: number,
+      vyClient: number,
+      velX: number,
+      dt: number,
+      radius: number,
+      strength: number,
+    ) => {
+      const wRect = cachedWillowRect;
+      if (!wRect) return;
+      const lx = vxClient - wRect.left;
+      const ly = vyClient - wRect.top;
+      if (lx < -radius || lx > wWidth + radius || ly < -radius || ly > wHeight + radius) return;
+
+      for (const s of strands) {
+        if (s.growth <= 0.3) continue;
+        const t = Math.min(0.88, Math.max(0.18, ly / Math.max(1, s.length)));
+        const pt = sampleStrandPoint(s, t, s.growth);
+        const dist = Math.hypot(pt.x - lx, pt.y - ly);
+        if (dist < radius) {
+          const influence = 1 - dist / radius;
+          const pushDir = pt.x >= lx ? 1 : -1;
+          s.bendVel += (velX * strength + pushDir * 115) * influence * dt;
         }
-        return true;
-      };
+      }
+    };
 
-      const addBlossomCluster = (
-        x: number,
-        y: number,
-        baseDelay: number,
-        dense = false,
-      ) => {
-        const count = dense
-          ? 3 + Math.floor(rng() * 3)
-          : 2 + (rng() < 0.65 ? 1 : 0);
-        for (let i = 0; i < count; i++) {
-          const ox = i === 0 ? 0 : (rng() - 0.5) * (dense ? 30 : 24);
-          const oy = i === 0 ? 0 : (rng() - 0.5) * (dense ? 24 : 20);
-          const bx = x + ox;
-          const by = y + oy;
-          const isBud = rng() < 0.24;
-          if (!canPlaceBlossom(bx, by, isBud ? 7 : 9.5)) continue;
-          const tr = rng();
-          blossoms.push({
-            x: bx,
-            y: by,
-            r: isBud ? 3.2 + rng() * 1.6 : 6.5 + rng() * 6.0,
-            rot: rng() * Math.PI * 2,
-            delay: baseDelay + i * 0.1 + rng() * 0.18,
-            dur: 0.68 + rng() * 0.28,
-            progress: reducedMotion ? 1 : 0,
-            isBud,
-            tone: tr < 0.36 ? 0 : tr < 0.76 ? 1 : 2,
-            jitter: Array.from({ length: 5 }, () => (rng() - 0.5) * 0.22),
-          });
-        }
-        // Tender spring green leaves beside flower cluster
-        const leafCount = dense ? (rng() < 0.5 ? 2 : 1) : rng() < 0.78 ? 1 : 0;
-        for (let i = 0; i < leafCount; i++) {
-          leaves.push({
-            x: x + (rng() - 0.5) * 14,
-            y: y + (rng() - 0.5) * 12,
-            angle: rng() * Math.PI * 2,
-            len: 9.5 + rng() * 8,
-            delay: baseDelay + 0.16 + rng() * 0.22,
-            progress: reducedMotion ? 1 : 0,
-            tone: rng() < 0.5 ? 0 : 1,
-          });
-        }
-      };
+    const launchSwallow = (sw: Swallow, idx: number) => {
+      refreshWillowRect();
+      const fromLeft = Math.random() < 0.5;
+      sw.x = fromLeft ? -90 : vpWidth + 90;
+      sw.baseLaneY = 72 + Math.random() * Math.min(220, vpHeight * 0.34);
+      sw.y = sw.baseLaneY;
+      sw.facing = fromLeft ? 1 : -1;
+      sw.vx = sw.facing * (210 + Math.random() * 65);
+      sw.vy = (Math.random() - 0.5) * 35;
+      sw.exitX = fromLeft ? vpWidth + 130 : -130;
+      sw.exitY = 56 + Math.random() * Math.min(180, vpHeight * 0.28);
+      sw.curveAmp = 34 + Math.random() * 38;
+      sw.curveFreq = 1.45 + Math.random() * 0.7;
+      sw.curvePhase = Math.random() * Math.PI * 2;
+      sw.wingMode = 'flap';
+      sw.wingModeTimer = 0.55 + Math.random() * 0.35;
+      sw.tailSpread = 0.1;
+      sw.flareActive = false;
+      sw.hopActive = false;
+      sw.perchCardIdx = -1;
 
-      const decorateBranch = (b: TreeBranch, density: number, denseTips: boolean) => {
-        const n = b.pts.length;
-        if (n < 4) return;
-        for (let i = 2; i < n - 1; i++) {
-          const u = i / (n - 1);
-          if (b.depth === 0 && u < 0.1) continue;
-          if (rng() < density) {
-            const p = b.pts[i];
-            const timing = b.delay + b.duration * Math.min(1, u * 1.02) + 0.06;
-            addBlossomCluster(p.x, p.y, timing, false);
-          }
-        }
-        const tip = b.pts[n - 1];
-        addBlossomCluster(tip.x, tip.y, b.delay + b.duration + 0.04, denseTips);
-      };
+      const occupied = new Set(
+        swallows
+          .filter((o, oi) => oi !== idx && o.perchCardIdx >= 0)
+          .map((o) => o.perchCardIdx),
+      );
 
-      const innerW = Math.max(240, width - PAD_X * 2);
-      const innerH = Math.max(260, height - PAD_Y * 2);
-      const bandCount = Math.max(1, Math.round(innerH / 230));
-      const boughs: TreeBranch[] = [];
-
-      // Weave a thick, gnarled primary peach bough across every height band
-      // so the tree scales organically from 4 cards to 40+ cards.
-      for (let bandIdx = 0; bandIdx < bandCount; bandIdx++) {
-        const leftToRight = bandIdx % 2 === 0;
-        const bandCenterY =
-          PAD_Y + ((bandIdx + 0.5) / bandCount) * innerH;
-        const clampY = (y: number) =>
-          Math.max(PAD_Y * 0.65, Math.min(height - PAD_Y * 0.65, y));
-
-        let anchors: Array<{ x: number; y: number }>;
-        if (bandIdx === 0) {
-          anchors = [
-            { x: 4, y: clampY(bandCenterY + (rng() - 0.5) * 44) },
-            { x: PAD_X + innerW * 0.24, y: clampY(bandCenterY - 26 + (rng() - 0.5) * 34) },
-            { x: PAD_X + innerW * 0.54, y: clampY(bandCenterY + 30 + (rng() - 0.5) * 36) },
-            { x: PAD_X + innerW * 0.82, y: clampY(bandCenterY - 22 + (rng() - 0.5) * 30) },
-            { x: width - 10, y: clampY(bandCenterY + (rng() - 0.5) * 38) },
-          ];
+      // Pick a card visibly on screen for an agile swoop-up landing
+      sw.willLand = Math.random() < 0.65;
+      if (sw.willLand && cardRects.length > 0 && cachedWillowRect) {
+        const candidates = cardRects
+          .map((_, ci) => ({ ci, vr: getCardViewportRect(ci) }))
+          .filter(
+            (item): item is { ci: number; vr: NonNullable<typeof item.vr> } =>
+              item.vr !== null &&
+              !occupied.has(item.ci) &&
+              item.vr.right - item.vr.left >= 120 &&
+              item.vr.left >= 30 &&
+              item.vr.right <= vpWidth - 30 &&
+              item.vr.top >= 96 &&
+              item.vr.top <= vpHeight - 110,
+          );
+        if (candidates.length > 0) {
+          const pick = candidates[Math.floor(Math.random() * candidates.length)];
+          const cw = pick.vr.right - pick.vr.left;
+          sw.perchCardIdx = pick.ci;
+          sw.perchMinRelX = 28;
+          sw.perchMaxRelX = cw - 28;
+          sw.perchRelX = sw.perchMinRelX + Math.random() * (sw.perchMaxRelX - sw.perchMinRelX);
+          sw.targetX = pick.vr.left + sw.perchRelX;
+          sw.targetY = pick.vr.top;
         } else {
-          const prev = boughs[boughs.length - 1];
-          const attachFrac = leftToRight
-            ? 0.2 + rng() * 0.22
-            : 0.58 + rng() * 0.22;
-          const attachPt =
-            prev.pts[
-              Math.min(prev.pts.length - 2, Math.floor(prev.pts.length * attachFrac))
-            ];
-          if (leftToRight) {
-            anchors = [
-              { x: attachPt.x, y: attachPt.y },
-              { x: Math.max(14, attachPt.x + innerW * 0.14), y: clampY(bandCenterY - 22 + (rng() - 0.5) * 32) },
-              { x: PAD_X + innerW * 0.58, y: clampY(bandCenterY + 26 + (rng() - 0.5) * 34) },
-              { x: width - 12, y: clampY(bandCenterY - 12 + (rng() - 0.5) * 38) },
-            ];
-          } else {
-            anchors = [
-              { x: attachPt.x, y: attachPt.y },
-              { x: Math.min(width - 14, attachPt.x - innerW * 0.14), y: clampY(bandCenterY - 22 + (rng() - 0.5) * 32) },
-              { x: PAD_X + innerW * 0.42, y: clampY(bandCenterY + 26 + (rng() - 0.5) * 34) },
-              { x: 12, y: clampY(bandCenterY - 12 + (rng() - 0.5) * 38) },
-            ];
-          }
+          sw.willLand = false;
         }
-
-        const isMain = bandIdx === 0;
-        const startW = isMain ? 24 : Math.max(10.5, 16.5 - bandIdx * 1.1);
-        const endW = isMain ? 8.2 : Math.max(3.6, 5.2 - bandIdx * 0.25);
-        const delay = bandIdx * 0.42;
-        const duration = isMain ? 2.05 : 1.75;
-        const bough = addBranch(
-          anchors,
-          startW,
-          endW,
-          isMain ? 0 : 1,
-          delay,
-          duration,
-          isMain ? 10 : 8.5,
-        );
-        boughs.push(bough);
-        decorateBranch(bough, isMain ? 0.18 : 0.22, true);
+      } else {
+        sw.willLand = false;
       }
 
-      // Sprout lush curving secondary twigs and sub-twigs along every band bough
-      const twigsPerBough = Math.max(5, Math.round(innerW / 145));
-      for (const bough of boughs) {
-        const sourcePts = bough.pts;
-        for (let i = 0; i < twigsPerBough; i++) {
-          const u = 0.08 + (0.86 * i) / Math.max(1, twigsPerBough - 1);
-          const idx = Math.min(
-            sourcePts.length - 2,
-            Math.floor(u * (sourcePts.length - 1)),
-          );
-          const origin = sourcePts[idx];
-          const goUp = (i + bough.depth) % 2 === 0;
-          const reachX = (rng() - 0.32) * 165;
-          const reachY = (goUp ? -1 : 1) * (54 + rng() * 112);
-          const endX = Math.max(12, Math.min(width - 12, origin.x + reachX));
-          const endY = Math.max(12, Math.min(height - 12, origin.y + reachY));
-          const midX = (origin.x + endX) * 0.5 + (rng() - 0.5) * 52;
-          const midY =
-            (origin.y + endY) * 0.5 + (goUp ? -18 : 18) + (rng() - 0.5) * 30;
-          const startDelay = bough.delay + 0.3 + u * 1.15 + rng() * 0.2;
-          const twig = addBranch(
-            [
-              { x: origin.x, y: origin.y },
-              { x: midX, y: midY },
-              { x: endX, y: endY },
-            ],
-            Math.max(3.6, origin.w * 0.52),
-            1.1,
-            2,
-            startDelay,
-            1.0 + rng() * 0.5,
-            5.5,
-          );
-          decorateBranch(twig, 0.34, true);
-
-          // Fine tertiary sub-twig branching off mid-point for rich natural canopy
-          if (twig.pts.length > 6 && rng() < 0.72) {
-            const subOrigin = twig.pts[Math.floor(twig.pts.length * (0.42 + rng() * 0.22))];
-            const subX = Math.max(10, Math.min(width - 10, subOrigin.x + (rng() - 0.5) * 90));
-            const subY = Math.max(
-              10,
-              Math.min(height - 10, subOrigin.y + (goUp ? -1 : 1) * (28 + rng() * 52)),
-            );
-            const subTwig = addBranch(
-              [
-                { x: subOrigin.x, y: subOrigin.y },
-                { x: (subOrigin.x + subX) * 0.5 + (rng() - 0.5) * 20, y: (subOrigin.y + subY) * 0.5 },
-                { x: subX, y: subY },
-              ],
-              Math.max(2.0, subOrigin.w * 0.62),
-              0.85,
-              2,
-              startDelay + 0.48,
-              0.78,
-              3.5,
-            );
-            decorateBranch(subTwig, 0.4, true);
-          }
-        }
-      }
-
-      // Every card sprouts 1–2 graceful flowering peach sprays around its corners/edges
-      // so adding more cards automatically grows more branches and blossoms.
-      for (const rect of cardRects) {
-        const sprayCount = rng() < 0.55 ? 2 : 1;
-        for (let s = 0; s < sprayCount; s++) {
-          const pickRight = s === 0 ? rng() < 0.5 : rng() < 0.5;
-          const pickTop = s === 0 ? rng() < 0.58 : rng() < 0.48;
-          const startX = pickRight ? rect.right - 12 : rect.left + 12;
-          const startY = pickTop ? rect.top + 10 : rect.bottom - 12;
-          const dirX = pickRight ? 1 : -1;
-          const dirY = pickTop ? -1 : 1;
-          const endX = Math.max(
-            10,
-            Math.min(width - 10, startX + dirX * (26 + rng() * 44)),
-          );
-          const endY = Math.max(
-            10,
-            Math.min(height - 10, startY + dirY * (22 + rng() * 38)),
-          );
-          const twig = addBranch(
-            [
-              { x: startX, y: startY },
-              {
-                x: (startX + endX) * 0.5 + dirX * (6 + rng() * 10),
-                y: (startY + endY) * 0.5 + dirY * (4 + rng() * 8),
-              },
-              { x: endX, y: endY },
-            ],
-            4.4,
-            0.95,
-            2,
-            0.55 + Math.min(1.6, (rect.top / Math.max(1, height)) * 1.55) + s * 0.22,
-            0.9,
-            4.2,
-          );
-          decorateBranch(twig, 0.38, true);
-        }
-      }
+      sw.state = 'gliding';
+      sw.timer = 0;
     };
 
-    const drawBranch = (b: TreeBranch, target: CanvasRenderingContext2D) => {
-      if (b.growth <= 0.005 || b.pts.length < 2) return;
-      const targetLen = b.growth * b.totalLen;
-      target.lineCap = 'round';
-      target.lineJoin = 'round';
-
-      // Find visible tip index
-      let lastIdx = 1;
-      for (let i = 1; i < b.pts.length; i++) {
-        lastIdx = i;
-        if (b.cumLen[i] >= targetLen) break;
-      }
-
-      // Pass 1: Soft ambient shadow cast onto the light spring canvas
-      if (b.depth <= 1) {
-        target.save();
-        target.translate(2.5, 4.5);
-        for (let i = 1; i <= lastIdx; i++) {
-          const p0 = b.pts[i - 1];
-          const p1 = b.pts[i];
-          target.strokeStyle = 'rgba(72, 46, 36, 0.1)';
-          target.lineWidth = (p0.w + p1.w) * 0.52;
-          target.beginPath();
-          target.moveTo(p0.x, p0.y);
-          target.lineTo(p1.x, p1.y);
-          target.stroke();
-        }
-        target.restore();
-      }
-
-      // Pass 2: Deep peach-bark umber core
-      for (let i = 1; i <= lastIdx; i++) {
-        const p0 = b.pts[i - 1];
-        const p1 = b.pts[i];
-        target.strokeStyle = b.depth === 0 ? '#3A251D' : b.depth === 1 ? '#472E24' : '#583A2E';
-        target.lineWidth = (p0.w + p1.w) * 0.5;
-        target.beginPath();
-        target.moveTo(p0.x, p0.y);
-        target.lineTo(p1.x, p1.y);
-        target.stroke();
-      }
-
-      // Pass 3: Warm reddish-brown sunlit bark ridge & dark shadow crevice
-      if (b.depth <= 1) {
-        for (let i = 1; i <= lastIdx; i++) {
-          const p0 = b.pts[i - 1];
-          const p1 = b.pts[i];
-          const w = (p0.w + p1.w) * 0.5;
-          if (w < 3.2) continue;
-          const dx = p1.x - p0.x;
-          const dy = p1.y - p0.y;
-          const len = Math.hypot(dx, dy) || 1;
-          const nx = -dy / len;
-          const ny = dx / len;
-
-          // Lit upper ridge
-          target.strokeStyle = 'rgba(138, 92, 72, 0.42)';
-          target.lineWidth = w * 0.28;
-          target.beginPath();
-          target.moveTo(p0.x - nx * w * 0.2, p0.y - ny * w * 0.2);
-          target.lineTo(p1.x - nx * w * 0.2, p1.y - ny * w * 0.2);
-          target.stroke();
-
-          // Shaded underside
-          target.strokeStyle = 'rgba(32, 18, 13, 0.38)';
-          target.lineWidth = w * 0.2;
-          target.beginPath();
-          target.moveTo(p0.x + nx * w * 0.28, p0.y + ny * w * 0.28);
-          target.lineTo(p1.x + nx * w * 0.28, p1.y + ny * w * 0.28);
-          target.stroke();
-        }
-
-        // Authentic horizontal peach-bark lenticels (皮孔纹)
-        target.strokeStyle = 'rgba(168, 122, 98, 0.48)';
-        target.lineWidth = 0.9;
-        for (const lt of b.lenticels) {
-          if (lt.idx > lastIdx || lt.idx >= b.pts.length - 1) continue;
-          const p = b.pts[lt.idx];
-          const n = b.pts[lt.idx + 1];
-          const dx = n.x - p.x;
-          const dy = n.y - p.y;
-          const len = Math.hypot(dx, dy) || 1;
-          const nx = -dy / len;
-          const ny = dx / len;
-          const cx = p.x + nx * p.w * lt.off;
-          const cy = p.y + ny * p.w * lt.off;
-          target.beginPath();
-          target.moveTo(cx - nx * lt.len * 0.5, cy - ny * lt.len * 0.5);
-          target.lineTo(cx + nx * lt.len * 0.5, cy + ny * lt.len * 0.5);
-          target.stroke();
-        }
-      }
+    const startDeparture = (sw: Swallow, startled: boolean) => {
+      const dir: 1 | -1 = startled
+        ? (sw.x >= pointerClientX ? 1 : -1)
+        : (Math.random() < 0.5 ? 1 : -1);
+      sw.facing = dir;
+      sw.vx = dir * (startled ? 235 : 155);
+      sw.vy = startled ? -135 : -82;
+      sw.exitX = dir > 0 ? vpWidth + 140 : -140;
+      sw.exitY = Math.max(48, sw.y - (120 + Math.random() * 140));
+      sw.wingMode = 'flap';
+      sw.wingModeTimer = 0.7;
+      sw.tailSpread = startled ? 0.85 : 0.45;
+      sw.state = 'departing';
+      sw.perchCardIdx = -1;
+      sw.hopActive = false;
     };
 
-    const drawLeaf = (l: LeafNode, target: CanvasRenderingContext2D) => {
-      if (l.progress <= 0.01) return;
-      const s = easeOutBack(l.progress);
-      target.save();
-      target.translate(l.x, l.y);
-      target.rotate(l.angle);
-      target.scale(s, s);
-      const grad = target.createLinearGradient(0, 0, l.len, 0);
-      grad.addColorStop(0, l.tone === 0 ? '#4D7C3C' : '#5D8F47');
-      grad.addColorStop(1, l.tone === 0 ? '#8BC36A' : '#A3D180');
-      target.fillStyle = grad;
-      target.beginPath();
-      target.moveTo(0, 0);
-      target.quadraticCurveTo(l.len * 0.45, -l.len * 0.34, l.len, 0);
-      target.quadraticCurveTo(l.len * 0.45, l.len * 0.34, 0, 0);
-      target.fill();
-      target.strokeStyle = 'rgba(255, 255, 255, 0.35)';
-      target.lineWidth = 0.6;
-      target.beginPath();
-      target.moveTo(0, 0);
-      target.lineTo(l.len * 0.88, 0);
-      target.stroke();
-      target.restore();
-    };
-
-    const drawBlossom = (fl: BlossomNode, target: CanvasRenderingContext2D) => {
-      if (fl.progress <= 0.01) return;
-      const s = fl.isBud ? Math.min(1, fl.progress * 1.08) : easeOutBack(fl.progress);
-      target.save();
-      target.translate(fl.x, fl.y);
-      target.rotate(fl.rot);
-      target.scale(s, s);
-
-      if (fl.isBud) {
-        const g = target.createRadialGradient(-0.8, -1, 0.3, 0, 0, fl.r);
-        g.addColorStop(0, '#FFD6E0');
-        g.addColorStop(0.55, '#E26D8E');
-        g.addColorStop(1, '#A63A59');
-        target.fillStyle = g;
-        target.beginPath();
-        target.ellipse(0, 0, fl.r * 0.82, fl.r * 1.08, 0, 0, Math.PI * 2);
-        target.fill();
-        target.restore();
+    const advanceWingCadence = (sw: Swallow, dt: number, forceFlap = false) => {
+      if (forceFlap) {
+        sw.wingMode = 'flap';
+        sw.wingPhase += dt * 16.5;
         return;
       }
-
-      const outer = fl.tone === 0 ? '#E46A8E' : fl.tone === 1 ? '#F29BB2' : '#FAD0DC';
-      const inner = fl.tone === 0 ? '#FFE2EA' : '#FFF4F7';
-
-      for (let i = 0; i < 5; i++) {
-        const ang = (i * Math.PI * 2) / 5 + fl.jitter[i];
-        target.save();
-        target.rotate(ang);
-        target.translate(0, -fl.r * 0.56);
-        const pg = target.createRadialGradient(0, fl.r * 0.3, 0.3, 0, 0, fl.r * 0.9);
-        pg.addColorStop(0, inner);
-        pg.addColorStop(0.58, outer);
-        pg.addColorStop(1, outer);
-        target.globalAlpha = 0.92;
-        target.fillStyle = pg;
-        target.beginPath();
-        target.ellipse(0, 0, fl.r * 0.55, fl.r * 0.66, 0, 0, Math.PI * 2);
-        target.fill();
-        target.restore();
+      sw.wingModeTimer -= dt;
+      if (sw.wingModeTimer <= 0) {
+        if (sw.wingMode === 'flap') {
+          sw.wingMode = 'glide';
+          sw.wingModeTimer = 0.42 + Math.random() * 0.48;
+        } else {
+          sw.wingMode = 'flap';
+          sw.wingModeTimer = 0.48 + Math.random() * 0.36;
+        }
       }
+      sw.wingPhase += dt * (sw.wingMode === 'flap' ? 14.5 : 4.2);
+    };
 
-      // Carmine peach-blossom center & delicate golden stamens
-      target.globalAlpha = 0.95;
-      target.fillStyle = '#9D2D50';
-      target.beginPath();
-      target.arc(0, 0, fl.r * 0.16, 0, Math.PI * 2);
-      target.fill();
-      for (let i = 0; i < 6; i++) {
-        const a = (i * Math.PI * 2) / 6 + 0.25;
-        const len = fl.r * (0.36 + (i % 2) * 0.08);
-        const x2 = Math.cos(a) * len;
-        const y2 = Math.sin(a) * len;
-        target.strokeStyle = 'rgba(255, 244, 214, 0.9)';
-        target.lineWidth = 0.6;
-        target.beginPath();
-        target.moveTo(0, 0);
-        target.lineTo(x2, y2);
-        target.stroke();
-        target.fillStyle = '#F59E0B';
-        target.beginPath();
-        target.arc(x2, y2, Math.max(0.6, fl.r * 0.07), 0, Math.PI * 2);
-        target.fill();
+    const stepSwallows = (dt: number) => {
+      for (let i = 0; i < swallows.length; i++) {
+        const sw = swallows[i];
+
+        if (sw.state === 'idle') {
+          sw.timer -= dt;
+          if (sw.timer <= 0) launchSwallow(sw, i);
+          continue;
+        }
+
+        if (sw.state === 'gliding' || sw.state === 'landing') {
+          // Keep landing target locked to card position even during scroll
+          if (sw.willLand && sw.perchCardIdx >= 0) {
+            const vr = getCardViewportRect(sw.perchCardIdx);
+            if (!vr || vr.top < 60 || vr.top > vpHeight - 60) {
+              sw.willLand = false;
+              sw.perchCardIdx = -1;
+            } else {
+              sw.targetX = vr.left + sw.perchRelX;
+              sw.targetY = vr.top;
+            }
+          }
+
+          const destX = sw.willLand ? sw.targetX : sw.exitX;
+          const destY = sw.willLand ? sw.targetY : sw.exitY;
+          const dx = destX - sw.x;
+          const dy = destY - sw.y;
+          const dist = Math.hypot(dx, dy);
+
+          if (sw.willLand && dist < 175) {
+            sw.state = 'landing';
+          }
+
+          if (sw.state === 'landing') {
+            // Classic agile swallow swoop-up braking flare right before landing
+            const flare = dist < 72;
+            sw.flareActive = flare;
+            advanceWingCadence(sw, dt, flare);
+            sw.tailSpread += ((flare ? 0.92 : 0.35) - sw.tailSpread) * Math.min(1, dt * 8);
+
+            const aimY = flare ? sw.targetY : sw.targetY + 26;
+            const ady = aimY - sw.y;
+            const adist = Math.max(1, Math.hypot(dx, ady));
+            const speed = Math.max(68, Math.min(195, dist * 1.55));
+            const steer = Math.min(1, dt * 5.6);
+            sw.vx += ((dx / adist) * speed - sw.vx) * steer;
+            sw.vy += ((ady / adist) * speed - sw.vy) * steer;
+          } else {
+            // Fast agile flap-and-glide S-curve flight across the entire viewport
+            advanceWingCadence(sw, dt, false);
+            sw.tailSpread += ((Math.abs(sw.vy) > 45 ? 0.45 : 0.08) - sw.tailSpread) * Math.min(1, dt * 5);
+
+            const speed = 225;
+            const desiredY =
+              sw.willLand
+                ? destY + Math.sin(elapsed * sw.curveFreq + sw.curvePhase) * 32
+                : sw.baseLaneY + Math.sin(elapsed * sw.curveFreq + sw.curvePhase) * sw.curveAmp;
+            const ady = desiredY - sw.y;
+            const adist = Math.max(1, Math.hypot(dx, ady));
+            const steer = Math.min(1, dt * 3.1);
+            sw.vx += ((dx / adist) * speed - sw.vx) * steer;
+            sw.vy += ((ady / adist) * speed - sw.vy) * steer;
+          }
+
+          sw.x += sw.vx * dt;
+          sw.y += sw.vy * dt;
+          sw.facing = sw.vx >= 0 ? 1 : -1;
+
+          // Gently brush hanging willow tendrils when flying through them
+          brushStrandsFromViewport(sw.x, sw.y, sw.vx * 0.14, dt, 58, 0.85);
+
+          if (sw.willLand && dist < 11) {
+            sw.x = sw.targetX;
+            sw.y = sw.targetY;
+            sw.vx = 0;
+            sw.vy = 0;
+            sw.state = 'perched';
+            sw.timer = 4.0 + Math.random() * 2.8;
+            sw.hopTimer = 1.1 + Math.random() * 1.4;
+            sw.hopActive = false;
+            sw.headAngle = 0;
+            sw.headTarget = 0;
+            sw.headTimer = 0.65;
+            sw.tailFlick = 0;
+            sw.tailFlickTimer = 1.5 + Math.random() * 1.5;
+          } else if (!sw.willLand && (sw.x < -120 || sw.x > vpWidth + 120)) {
+            sw.state = 'idle';
+            sw.timer = 3.0 + Math.random() * 4.2;
+          }
+          continue;
+        }
+
+        if (sw.state === 'perched') {
+          const vr = getCardViewportRect(sw.perchCardIdx);
+          if (!vr || vr.top < 24 || vr.top > vpHeight - 24) {
+            startDeparture(sw, false);
+            continue;
+          }
+
+          sw.timer -= dt;
+          sw.hopTimer -= dt;
+          sw.headTimer -= dt;
+          sw.tailFlickTimer -= dt;
+
+          // Keep perched swallow locked vertically to card top edge
+          sw.y = vr.top;
+
+          // Snappy bird-like head turns with crisp still pauses (clamped to stay fused to neck)
+          if (sw.headTimer <= 0) {
+            sw.headTarget = (Math.random() - 0.5) * 0.32;
+            sw.headTimer = 0.6 + Math.random() * 1.3;
+          }
+          sw.headAngle += (sw.headTarget - sw.headAngle) * Math.min(1, dt * 16);
+
+          // Subtle downward tail flick
+          if (sw.tailFlickTimer <= 0) {
+            sw.tailFlick = (Math.random() < 0.5 ? -1 : 1) * 0.05;
+            sw.tailFlickTimer = 1.8 + Math.random() * 2.0;
+          }
+          sw.tailFlick *= Math.pow(0.06, dt);
+
+          // Nimble sideways hops along the card top edge
+          if (sw.hopActive) {
+            sw.hopProgress += dt * 3.8;
+            if (sw.hopProgress >= 1) {
+              sw.perchRelX = sw.hopTargetX;
+              sw.hopActive = false;
+              sw.hopTimer = 1.2 + Math.random() * 1.6;
+            } else {
+              sw.perchRelX = sw.hopStartX + (sw.hopTargetX - sw.hopStartX) * sw.hopProgress;
+            }
+          } else if (sw.hopTimer <= 0 && sw.timer > 0.9) {
+            const delta = (Math.random() < 0.5 ? -1 : 1) * (16 + Math.random() * 18);
+            const nextRelX = Math.max(sw.perchMinRelX, Math.min(sw.perchMaxRelX, sw.perchRelX + delta));
+            if (Math.abs(nextRelX - sw.perchRelX) > 6) {
+              sw.hopActive = true;
+              sw.hopStartX = sw.perchRelX;
+              sw.hopTargetX = nextRelX;
+              sw.hopProgress = 0;
+              sw.facing = nextRelX >= sw.perchRelX ? 1 : -1;
+            } else {
+              sw.hopTimer = 1.1;
+            }
+          }
+
+          sw.x = vr.left + sw.perchRelX;
+
+          // Instant agile startle take-off if cursor comes close
+          const startled =
+            pointerActive && Math.hypot(sw.x - pointerClientX, sw.y - pointerClientY) < 95;
+          if (sw.timer <= 0 || startled) {
+            startDeparture(sw, startled);
+          }
+          continue;
+        }
+
+        if (sw.state === 'departing') {
+          advanceWingCadence(sw, dt, false);
+          sw.tailSpread += (0.28 - sw.tailSpread) * Math.min(1, dt * 4);
+          const dx = sw.exitX - sw.x;
+          const dy = sw.exitY - sw.y;
+          const dist = Math.hypot(dx, dy);
+          const speed = 250;
+          sw.vx += ((dx / Math.max(1, dist)) * speed - sw.vx) * Math.min(1, dt * 3.6);
+          sw.vy += ((dy / Math.max(1, dist)) * speed - sw.vy) * Math.min(1, dt * 3.6);
+          sw.x += sw.vx * dt;
+          sw.y += sw.vy * dt;
+          sw.facing = sw.vx >= 0 ? 1 : -1;
+
+          brushStrandsFromViewport(sw.x, sw.y, sw.vx * 0.16, dt, 62, 0.95);
+
+          // Strictly wait until completely past the real browser window edges
+          if (sw.x < -120 || sw.x > vpWidth + 120 || sw.y < -120) {
+            sw.state = 'idle';
+            sw.timer = 3.5 + Math.random() * 4.5;
+          }
+        }
       }
-
-      target.restore();
     };
 
     const stepSimulation = (dt: number) => {
       elapsed += dt;
-      for (const b of branches) {
-        if (elapsed >= b.delay && b.growth < 1) {
-          b.growth = easeOutCubic((elapsed - b.delay) / b.duration);
-        }
-      }
-      for (const l of leaves) {
-        if (elapsed >= l.delay && l.progress < 1) {
-          l.progress = Math.min(1, l.progress + dt * 1.45);
-        }
-      }
-      for (const fl of blossoms) {
-        if (elapsed >= fl.delay && fl.progress < 1) {
-          fl.progress = Math.min(1, fl.progress + dt / fl.dur);
-        }
-      }
+      const moveDX =
+        pointerActive && prevPointerClientX > -9000
+          ? pointerClientX - prevPointerClientX
+          : 0;
+      prevPointerClientX = pointerClientX;
 
-      if (elapsed > 2.8 && blossoms.length > 0) {
-        petalTimer += dt;
-        if (petalTimer > 1.2 && driftPetals.length < 10) {
-          petalTimer = 0;
-          const open = blossoms.filter((f) => !f.isBud && f.progress > 0.85);
-          if (open.length > 0) {
-            const src = open[Math.floor(Math.random() * open.length)];
-            driftPetals.push({
-              x: src.x,
-              y: src.y,
-              vx: 14 + Math.random() * 22,
-              vy: 18 + Math.random() * 20,
-              size: 3.8 + Math.random() * 2.4,
-              angle: Math.random() * Math.PI * 2,
-              spin: (Math.random() - 0.5) * 2.4,
-              phase: Math.random() * Math.PI * 2,
-              alpha: 0.82,
-              color: src.tone === 2 ? '#FAD0DC' : src.tone === 1 ? '#F29BB2' : '#E46A8E',
-            });
+      const wRect = cachedWillowRect;
+      const lpX = wRect ? pointerClientX - wRect.left : -9999;
+      const lpY = wRect ? pointerClientY - wRect.top : -9999;
+      const overWillow =
+        pointerActive && lpX >= 0 && lpX <= wWidth && lpY >= 0 && lpY <= wHeight;
+
+      for (const s of strands) {
+        if (elapsed >= s.delay && s.growth < 1) {
+          s.growth = easeOutCubic((elapsed - s.delay) / s.dur);
+        }
+        if (s.detachCooldown > 0) {
+          s.detachCooldown = Math.max(0, s.detachCooldown - dt);
+        }
+
+        if (overWillow && s.growth > 0.3) {
+          const midPt = sampleStrandPoint(s, 0.58, s.growth);
+          const dist = Math.hypot(midPt.x - lpX, midPt.y - lpY);
+          const reach = 105;
+          if (dist < reach) {
+            const influence = 1 - dist / reach;
+            const pushDir = midPt.x >= lpX ? 1 : -1;
+            const impulse = (moveDX * 18 + pushDir * 140) * influence;
+            s.bendVel += impulse * dt;
+
+            if (
+              Math.abs(moveDX) > 6 &&
+              s.detachCooldown <= 0 &&
+              detached.length < MAX_DETACHED &&
+              Math.random() < 0.35
+            ) {
+              const leaf = s.leaves[Math.floor(Math.random() * s.leaves.length)];
+              const lp = sampleStrandPoint(s, leaf.t, s.growth);
+              detached.push({
+                x: lp.x,
+                y: lp.y,
+                vx: moveDX * 2.2 + pushDir * 24,
+                vy: 16 + Math.random() * 16,
+                len: leaf.len * 0.95,
+                width: leaf.width * 0.95,
+                rot: Math.random() * Math.PI * 2,
+                spin: (Math.random() - 0.5) * 3.8,
+                alpha: 0.78,
+                color: leaf.color,
+                age: 0,
+                maxAge: 2.6 + Math.random() * 1.4,
+              });
+              s.detachCooldown = 0.85;
+            }
           }
         }
+
+        const stiffness = 14.0;
+        const damping = 3.8;
+        const acc = -stiffness * s.bendOffset - damping * s.bendVel;
+        s.bendVel += acc * dt;
+        s.bendOffset += s.bendVel * dt;
+        s.bendOffset = Math.max(-72, Math.min(72, s.bendOffset));
       }
 
-      for (let i = driftPetals.length - 1; i >= 0; i--) {
-        const p = driftPetals[i];
-        p.x += (p.vx + Math.sin(elapsed * 1.5 + p.phase) * 14) * dt;
-        p.y += p.vy * dt;
-        p.angle += p.spin * dt;
-        if (p.y > height - 40) p.alpha -= dt * 0.65;
-        if (p.alpha <= 0 || p.y > height + 16 || p.x > width + 16) {
-          driftPetals.splice(i, 1);
+      if (!reducedMotion && enableSwallows) {
+        stepSwallows(dt);
+      }
+
+      for (let i = detached.length - 1; i >= 0; i--) {
+        const dl = detached[i];
+        dl.age += dt;
+        if (dl.age >= dl.maxAge) {
+          detached.splice(i, 1);
+          continue;
         }
+        dl.x += (dl.vx + Math.sin(elapsed * 2.1 + i) * 14) * dt;
+        dl.y += dl.vy * dt;
+        dl.vy += 8 * dt;
+        dl.vx *= Math.pow(0.55, dt);
+        dl.rot += dl.spin * dt;
       }
-    };
-
-    const drawStaticLayers = (target: CanvasRenderingContext2D) => {
-      target.clearRect(0, 0, width, height);
-      for (const b of branches) drawBranch(b, target);
-      for (const l of leaves) drawLeaf(l, target);
-      for (const fl of blossoms) drawBlossom(fl, target);
     };
 
     const render = () => {
-      if (!staticBaked) {
-        const allDone =
-          branches.every((b) => b.growth >= 1) &&
-          leaves.every((l) => l.progress >= 1) &&
-          blossoms.every((fl) => fl.progress >= 1);
-        if (allDone && branches.length > 0) {
-          const off = createOffscreenCanvas(width, height, dpr);
-          if (off.ctx) {
-            drawStaticLayers(off.ctx);
-            staticCanvas = off.canvas;
-            staticBaked = true;
+      // Canvas 1 (z-[1]): Willow tendrils + detached leaves
+      wCtx.clearRect(0, 0, wWidth, wHeight);
+
+      for (const s of strands) {
+        if (s.growth <= 0.02) continue;
+
+        const segs = 12;
+        const pts: Array<{ x: number; y: number }> = [];
+        for (let i = 0; i <= segs; i++) {
+          pts.push(sampleStrandPoint(s, i / segs, s.growth));
+        }
+
+        wCtx.save();
+        wCtx.globalAlpha = s.alpha;
+        wCtx.strokeStyle = s.stemColor;
+        wCtx.lineCap = 'round';
+
+        for (let i = 0; i < segs; i++) {
+          const frac = i / segs;
+          wCtx.lineWidth = Math.max(0.45, s.stemWidth * (1 - frac * 0.62));
+          wCtx.beginPath();
+          wCtx.moveTo(pts[i].x, pts[i].y);
+          wCtx.lineTo(pts[i + 1].x, pts[i + 1].y);
+          wCtx.stroke();
+        }
+
+        for (const leaf of s.leaves) {
+          if (leaf.t > s.growth) continue;
+          const pos = sampleStrandPoint(s, leaf.t, 1);
+          const next = sampleStrandPoint(s, Math.min(1, leaf.t + 0.04), 1);
+          const tangentAng = Math.atan2(next.y - pos.y, next.x - pos.x);
+          const flutter = reducedMotion
+            ? 0
+            : Math.sin(elapsed * 1.9 + leaf.phase) * 0.09;
+          const leafScale = Math.min(1, (s.growth - leaf.t) / 0.16);
+          if (leafScale <= 0.05) continue;
+
+          wCtx.save();
+          wCtx.translate(pos.x, pos.y);
+          wCtx.rotate(tangentAng + leaf.side * (leaf.tilt + flutter));
+          drawWillowLeaf(wCtx, leaf.len * leafScale, leaf.width * leafScale, leaf.color);
+          wCtx.restore();
+        }
+
+        wCtx.restore();
+      }
+
+      for (const dl of detached) {
+        const fade = Math.max(0, 1 - dl.age / dl.maxAge);
+        wCtx.save();
+        wCtx.translate(dl.x, dl.y);
+        wCtx.rotate(dl.rot);
+        wCtx.globalAlpha = dl.alpha * fade;
+        drawWillowLeaf(wCtx, dl.len, dl.width, dl.color);
+        wCtx.restore();
+      }
+      wCtx.globalAlpha = 1;
+
+      // Canvas 2 (fixed inset-0 z-[25]): Full-viewport Barn Swallows
+      if (enableSwallows && sCtx) {
+        sCtx.clearRect(0, 0, vpWidth, vpHeight);
+        if (!reducedMotion) {
+          for (const sw of swallows) {
+            if (sw.state === 'idle') continue;
+            if (sw.state === 'perched') {
+              drawPerchedSwallow(sCtx, sw);
+            } else {
+              drawFlyingSwallow(sCtx, sw);
+            }
           }
         }
       }
-
-      ctx.clearRect(0, 0, width, height);
-      if (staticBaked && staticCanvas) {
-        ctx.drawImage(staticCanvas, 0, 0, width, height);
-      } else {
-        drawStaticLayers(ctx);
-      }
-
-      for (const p of driftPetals) {
-        ctx.save();
-        ctx.translate(p.x, p.y);
-        ctx.rotate(p.angle);
-        ctx.globalAlpha = p.alpha;
-        ctx.fillStyle = p.color;
-        ctx.beginPath();
-        ctx.ellipse(0, 0, p.size, p.size * 0.64, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.restore();
-      }
     };
 
-    const resize = () => {
-      const rect = canvas.getBoundingClientRect();
-      width = Math.max(260, rect.width);
-      height = Math.max(260, rect.height);
-      dpr = getAdaptiveDpr(width, height);
-      canvas.width = Math.round(width * dpr);
-      canvas.height = Math.round(height * dpr);
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      buildTreeForCards();
+    const resizeWillow = () => {
+      const rect = willowCanvas.getBoundingClientRect();
+      cachedWillowRect = rect;
+      wWidth = Math.max(260, rect.width);
+      wHeight = Math.max(260, rect.height);
+      wDpr = getAdaptiveDpr(wWidth, wHeight);
+      willowCanvas.width = Math.round(wWidth * wDpr);
+      willowCanvas.height = Math.round(wHeight * wDpr);
+      wCtx.setTransform(wDpr, 0, 0, wDpr, 0, 0);
+      buildWillows();
       render();
     };
 
+    const resizeViewport = () => {
+      if (!enableSwallows || !swallowCanvas || !sCtx) return;
+      vpWidth = Math.max(1, window.innerWidth);
+      vpHeight = Math.max(1, window.innerHeight);
+      vpDpr = getAdaptiveDpr(vpWidth, vpHeight);
+      swallowCanvas.width = Math.round(vpWidth * vpDpr);
+      swallowCanvas.height = Math.round(vpHeight * vpDpr);
+      sCtx.setTransform(vpDpr, 0, 0, vpDpr, 0, 0);
+      refreshWillowRect();
+    };
+
     const tick = (now: number) => {
-      if (!document.hidden && isVisible) {
+      if (!document.hidden) {
         const dt = Math.min(0.045, Math.max(0, (now - lastTime) / 1000));
-        stepSimulation(dt);
-        render();
+        if (isVisible || swallows.some((sw) => sw.state !== 'idle')) {
+          stepSimulation(dt);
+          render();
+        }
       }
       lastTime = now;
       rafId = window.requestAnimationFrame(tick);
@@ -692,14 +1133,27 @@ export const SpringPeachTreeCanvas = memo(function SpringPeachTreeCanvas({
       if (!document.hidden) lastTime = performance.now();
     };
 
-    // Wait one frame for layout cards to settle before measuring card rects
-    const initRaf = window.requestAnimationFrame(() => resize());
+    const onPointerMove = (e: PointerEvent) => {
+      pointerClientX = e.clientX;
+      pointerClientY = e.clientY;
+      pointerActive = true;
+    };
+
+    const onPointerLeave = () => {
+      pointerActive = false;
+      prevPointerClientX = -9999;
+    };
+
+    if (enableSwallows) {
+      resizeViewport();
+    }
+    const initRaf = window.requestAnimationFrame(() => resizeWillow());
     let resizeTimer = 0;
     const ro =
       typeof ResizeObserver !== 'undefined'
         ? new ResizeObserver(() => {
             window.clearTimeout(resizeTimer);
-            resizeTimer = window.setTimeout(resize, 160);
+            resizeTimer = window.setTimeout(resizeWillow, 160);
           })
         : null;
     ro?.observe(gridEl);
@@ -711,10 +1165,16 @@ export const SpringPeachTreeCanvas = memo(function SpringPeachTreeCanvas({
             if (isVisible) lastTime = performance.now();
           })
         : null;
-    io?.observe(canvas);
+    io?.observe(willowCanvas);
 
     if (!reducedMotion) {
       document.addEventListener('visibilitychange', onVis);
+      window.addEventListener('pointermove', onPointerMove, { passive: true });
+      window.addEventListener('pointerleave', onPointerLeave);
+      window.addEventListener('scroll', refreshWillowRect, { passive: true });
+      if (enableSwallows) {
+        window.addEventListener('resize', resizeViewport, { passive: true });
+      }
       rafId = window.requestAnimationFrame(tick);
     }
 
@@ -723,17 +1183,31 @@ export const SpringPeachTreeCanvas = memo(function SpringPeachTreeCanvas({
       window.cancelAnimationFrame(rafId);
       window.clearTimeout(resizeTimer);
       document.removeEventListener('visibilitychange', onVis);
+      window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('pointerleave', onPointerLeave);
+      window.removeEventListener('scroll', refreshWillowRect);
+      if (enableSwallows) {
+        window.removeEventListener('resize', resizeViewport);
+      }
       ro?.disconnect();
       io?.disconnect();
-      staticCanvas = null;
     };
-  }, [gridRef, layoutKey]);
+  }, [gridRef, layoutKey, enableSwallows]);
 
   return (
-    <canvas
-      ref={canvasRef}
-      aria-hidden="true"
-      className="pointer-events-none select-none absolute -inset-x-10 -inset-y-8 z-[1] h-[calc(100%+4rem)] w-[calc(100%+5rem)]"
-    />
+    <>
+      <canvas
+        ref={willowCanvasRef}
+        aria-hidden="true"
+        className="pointer-events-none select-none absolute -inset-x-20 -inset-y-16 z-[1] h-[calc(100%+8rem)] w-[calc(100%+10rem)]"
+      />
+      {enableSwallows && (
+        <canvas
+          ref={swallowCanvasRef}
+          aria-hidden="true"
+          className="pointer-events-none select-none fixed inset-0 z-[25] h-full w-full"
+        />
+      )}
+    </>
   );
 });

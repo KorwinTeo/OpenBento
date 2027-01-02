@@ -1,4 +1,4 @@
-import { memo, type CSSProperties } from 'react';
+import { memo, useId, type CSSProperties } from 'react';
 import type { CardSize, ResolvedPageTheme } from '../../sdk';
 import { hashCardVariant } from './themes';
 
@@ -65,9 +65,10 @@ function SnowShoulder({ flip = false, gradId }: { flip?: boolean; gradId: string
 }
 
 function SnowOverlay({ variant }: { variant: number }) {
-  const midGradId = `bento-snow-mid-${variant}`;
-  const leftGradId = `bento-snow-l-${variant}`;
-  const rightGradId = `bento-snow-r-${variant}`;
+  const idPrefix = useId();
+  const midGradId = `${idPrefix}-snow-mid`;
+  const leftGradId = `${idPrefix}-snow-l`;
+  const rightGradId = `${idPrefix}-snow-r`;
 
   return (
     <div
@@ -788,36 +789,305 @@ function SandstormOverlay({ variant, wide }: { variant: number; wide: boolean })
   );
 }
 
-function AutumnOverlay({ variant }: { variant: number }) {
+function WillowLeafSvg({
+  size,
+  rot,
+  style,
+}: {
+  size: number;
+  rot: number;
+  style: React.CSSProperties;
+}) {
+  const gradId = useId();
+  return (
+    <svg
+      viewBox="-2 -6 22 12"
+      width={size}
+      height={size * 0.54}
+      className="pointer-events-none absolute overflow-visible drop-shadow-[0_1.5px_2px_rgba(84,138,88,0.24)]"
+      style={{
+        ...style,
+        transform: `rotate(${rot}deg)`,
+      }}
+    >
+      <defs>
+        <linearGradient id={gradId} x1="0%" y1="0%" x2="100%" y2="0%">
+          <stop offset="0%" stopColor="#D4F0B5" stopOpacity="0.96" />
+          <stop offset="56%" stopColor="#82C97D" stopOpacity="0.94" />
+          <stop offset="100%" stopColor="#5A9E62" stopOpacity="0.92" />
+        </linearGradient>
+      </defs>
+      <path
+        d="M 0 0 Q 8.2 -4.8 18 0 Q 8.2 4.8 0 0 Z"
+        fill={`url(#${gradId})`}
+        stroke="rgba(90, 158, 98, 0.28)"
+        strokeWidth="0.55"
+      />
+      <path
+        d="M 2 0 L 15.5 0"
+        stroke="rgba(244, 255, 236, 0.65)"
+        strokeWidth="0.6"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
+
+function SpringOverlay({ variant }: { variant: number }) {
+  const layouts: Array<
+    Array<{ size: number; rot: number; style: React.CSSProperties }>
+  > = [
+    [
+      { size: 17, rot: 22, style: { top: '-1px', left: '14px' } },
+      { size: 13, rot: -16, style: { top: '4px', right: '18px' } },
+      { size: 11, rot: 54, style: { top: '9px', left: '6px' } },
+    ],
+    [
+      { size: 16, rot: 148, style: { top: '-1px', right: '14px' } },
+      { size: 13, rot: 28, style: { top: '3px', left: '22px' } },
+    ],
+    [
+      { size: 18, rot: 18, style: { top: '-2px', left: '12px' } },
+      { size: 12, rot: 46, style: { top: '5px', left: '34px' } },
+      { size: 13, rot: 136, style: { top: '6px', right: '12px' } },
+    ],
+  ];
+  const leaves = layouts[variant % layouts.length];
+
   return (
     <div
       aria-hidden="true"
       className="pointer-events-none select-none absolute inset-0 z-10 overflow-hidden rounded-[24px]"
     >
-      {/* 4:30 PM Kodak-Gold low-angle directional rim light from top-left */}
+      {/* Soft tender-green top glass highlight */}
       <div
-        className="absolute inset-0 rounded-[24px]"
+        className="absolute inset-x-0 top-0 h-[24px] rounded-t-[24px] border-t"
         style={{
-          background:
-            'radial-gradient(ellipse 85% 65% at 6% -6%, rgba(235, 175, 98, 0.26) 0%, rgba(244, 212, 168, 0.1) 42%, rgba(255, 255, 255, 0) 72%)',
+          borderTopColor: 'rgba(104, 174, 112, 0.44)',
+          boxShadow: 'inset 0 1px 0 rgba(255, 255, 255, 0.88)',
+          maskImage: 'linear-gradient(to bottom, #000 0%, transparent 100%)',
+          WebkitMaskImage: 'linear-gradient(to bottom, #000 0%, transparent 100%)',
         }}
       />
+      {leaves.map((l, idx) => (
+        <WillowLeafSvg key={idx} size={l.size} rot={l.rot} style={l.style} />
+      ))}
+    </div>
+  );
+}
+
+function MiniWatermelonSvg({ style }: { style: React.CSSProperties }) {
+  return (
+    <svg
+      viewBox="-10 -6 20 16"
+      width={17}
+      height={14}
+      className="pointer-events-none absolute drop-shadow-[0_1px_1.5px_rgba(138,108,72,0.24)]"
+      style={style}
+    >
+      <path d="M -8 -1 A 8 8 0 0 0 8 -1 Z" fill="#48A868" />
+      <path d="M -6.7 -1 A 6.7 6.7 0 0 0 6.7 -1 Z" fill="#ECF7E4" />
+      <path d="M -5.8 -1 A 5.8 5.8 0 0 0 5.8 -1 Z" fill="#F06464" />
+      <circle cx="-2.4" cy="1.8" r="0.65" fill="#262626" />
+      <circle cx="0" cy="2.6" r="0.65" fill="#262626" />
+      <circle cx="2.4" cy="1.8" r="0.65" fill="#262626" />
+    </svg>
+  );
+}
+
+function MiniUmbrellaSvg({
+  style,
+  color = '#E67663',
+}: {
+  style: React.CSSProperties;
+  color?: string;
+}) {
+  return (
+    <svg
+      viewBox="-10 -10 20 20"
+      width={17}
+      height={17}
+      className="pointer-events-none absolute drop-shadow-[0_1.5px_2px_rgba(138,108,72,0.25)]"
+      style={style}
+    >
+      <circle cx="0" cy="0" r="8" fill="#FFFDF7" stroke="rgba(148,120,88,0.25)" strokeWidth="0.6" />
+      <path d="M 0 0 L 8 0 A 8 8 0 0 1 0 8 Z" fill={color} />
+      <path d="M 0 0 L -8 0 A 8 8 0 0 1 0 -8 Z" fill={color} />
+      <circle cx="0" cy="0" r="1.4" fill="#9D6E49" />
+    </svg>
+  );
+}
+
+function MiniCoconutSvg({ style }: { style: React.CSSProperties }) {
+  return (
+    <svg
+      viewBox="-10 -12 20 22"
+      width={16}
+      height={17}
+      className="pointer-events-none absolute drop-shadow-[0_1px_1.5px_rgba(138,108,72,0.24)]"
+      style={style}
+    >
+      <g transform="rotate(18)">
+        <rect x="0.2" y="-10" width="2.2" height="7" rx="0.6" fill="#FFFDF7" />
+        <rect x="0.2" y="-8.5" width="2.2" height="1.4" fill="#E67663" />
+        <rect x="0.2" y="-5.6" width="2.2" height="1.4" fill="#E67663" />
+      </g>
+      <circle cx="0" cy="1.5" r="6.6" fill="#6EB16F" stroke="rgba(76,139,82,0.35)" strokeWidth="0.6" />
+      <ellipse cx="-2.1" cy="-0.7" rx="1.6" ry="0.8" fill="rgba(255,255,255,0.28)" transform="rotate(-30 -2.1 -0.7)" />
+    </svg>
+  );
+}
+
+function SummerOverlay({ variant }: { variant: number }) {
+  const mode = variant % 3;
+  return (
+    <div
+      aria-hidden="true"
+      className="pointer-events-none select-none absolute inset-0 z-10 overflow-hidden rounded-[24px]"
+    >
+      {/* Soft turquoise-sunlight top glass highlight */}
       <div
-        className="bento-theme-sun-sheen absolute inset-x-0 top-0 h-[36px] rounded-t-[24px] border-t border-l"
+        className="absolute inset-x-0 top-0 h-[24px] rounded-t-[24px] border-t"
         style={{
-          animationDelay: `${(-variant * 1.4).toFixed(1)}s`,
-          borderTopColor: 'rgba(202, 130, 62, 0.56)',
-          borderLeftColor: 'rgba(217, 155, 88, 0.42)',
-          maskImage: 'linear-gradient(125deg, #000 0%, rgba(0,0,0,0.4) 48%, transparent 80%)',
-          WebkitMaskImage:
-            'linear-gradient(125deg, #000 0%, rgba(0,0,0,0.4) 48%, transparent 80%)',
+          borderTopColor: 'rgba(56, 178, 172, 0.42)',
+          boxShadow: 'inset 0 1px 0 rgba(255, 255, 255, 0.88)',
+          maskImage: 'linear-gradient(to bottom, #000 0%, transparent 100%)',
+          WebkitMaskImage: 'linear-gradient(to bottom, #000 0%, transparent 100%)',
         }}
       />
+      {mode === 0 && (
+        <MiniWatermelonSvg style={{ top: '2px', right: '14px', transform: 'rotate(16deg)' }} />
+      )}
+      {mode === 1 && (
+        <MiniUmbrellaSvg
+          color="#E67663"
+          style={{ top: '1px', left: '12px', transform: 'rotate(-14deg)' }}
+        />
+      )}
+      {mode === 2 && (
+        <MiniCoconutSvg style={{ top: '1px', right: '14px', transform: 'rotate(-10deg)' }} />
+      )}
+    </div>
+  );
+}
+
+function MiniOsmanthusSvg({
+  size = 10,
+  rot = 0,
+  style,
+}: {
+  size?: number;
+  rot?: number;
+  style: React.CSSProperties;
+}) {
+  return (
+    <svg
+      viewBox="-6 -6 12 12"
+      width={size}
+      height={size}
+      className="pointer-events-none absolute drop-shadow-[0_1px_1.5px_rgba(180,120,32,0.28)]"
+      style={{ ...style, transform: `rotate(${rot}deg)` }}
+    >
+      <ellipse cx="0" cy="-2.6" rx="1.6" ry="2.4" fill="#F5C451" />
+      <ellipse cx="0" cy="2.6" rx="1.6" ry="2.4" fill="#F5C451" />
+      <ellipse cx="-2.6" cy="0" rx="2.4" ry="1.6" fill="#F9D978" />
+      <ellipse cx="2.6" cy="0" rx="2.4" ry="1.6" fill="#F9D978" />
+      <circle cx="0" cy="0" r="1.2" fill="#FFF8DB" />
+    </svg>
+  );
+}
+
+function MiniMooncakeSvg({ style }: { style: React.CSSProperties }) {
+  return (
+    <svg
+      viewBox="-10 -10 20 20"
+      width={17}
+      height={17}
+      className="pointer-events-none absolute drop-shadow-[0_1.5px_2px_rgba(138,86,32,0.26)]"
+      style={style}
+    >
+      <circle cx="0" cy="0" r="7.6" fill="#D99443" stroke="#B87228" strokeWidth="0.6" />
+      <circle cx="0" cy="0" r="5.1" fill="#EBB56A" stroke="rgba(138,76,22,0.42)" strokeWidth="0.6" />
+      <path
+        d="M -2.8 0 H 2.8 M 0 -2.8 V 2.8"
+        stroke="rgba(156,88,28,0.48)"
+        strokeWidth="0.65"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
+
+function MiniFullMoonSvg({ style }: { style: React.CSSProperties }) {
+  return (
+    <svg
+      viewBox="-10 -10 22 20"
+      width={18}
+      height={17}
+      className="pointer-events-none absolute drop-shadow-[0_1px_2.5px_rgba(202,138,52,0.28)]"
+      style={style}
+    >
+      <circle cx="0" cy="-0.8" r="6.4" fill="#FCE59B" stroke="rgba(255,253,240,0.85)" strokeWidth="0.6" />
+      <ellipse cx="3.8" cy="3.8" rx="6.2" ry="2.2" fill="rgba(255,252,244,0.82)" />
+      <ellipse cx="1.8" cy="2.6" rx="3.4" ry="1.8" fill="rgba(255,252,244,0.78)" />
+    </svg>
+  );
+}
+
+function MiniLanternSvg({ style }: { style: React.CSSProperties }) {
+  return (
+    <svg
+      viewBox="-9 -10 18 22"
+      width={15}
+      height={18}
+      className="pointer-events-none absolute drop-shadow-[0_1.5px_2.5px_rgba(218,128,48,0.3)]"
+      style={style}
+    >
+      <line x1="0" y1="-9" x2="0" y2="-5.5" stroke="#9E622B" strokeWidth="0.8" />
+      <rect x="-2.4" y="-6.2" width="4.8" height="1.6" rx="0.4" fill="#9E622B" />
+      <ellipse cx="0" cy="0" rx="6" ry="5.4" fill="#F4B86A" stroke="#D97848" strokeWidth="0.55" />
+      <ellipse cx="0" cy="0" rx="2.6" ry="5.4" fill="none" stroke="rgba(168,86,40,0.3)" strokeWidth="0.5" />
+      <rect x="-2" y="4.9" width="4" height="1.5" rx="0.4" fill="#9E622B" />
+      <line x1="0" y1="6.4" x2="0" y2="10.2" stroke="#C97B2E" strokeWidth="1" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+function AutumnOverlay({ variant }: { variant: number }) {
+  const mode = variant % 3;
+  return (
+    <div
+      aria-hidden="true"
+      className="pointer-events-none select-none absolute inset-0 z-10 overflow-hidden rounded-[24px]"
+    >
+      {/* Soft warm-amber top glass highlight */}
+      <div
+        className="absolute inset-x-0 top-0 h-[24px] rounded-t-[24px] border-t"
+        style={{
+          borderTopColor: 'rgba(202, 138, 52, 0.46)',
+          boxShadow: 'inset 0 1px 0 rgba(255, 250, 238, 0.88)',
+          maskImage: 'linear-gradient(to bottom, #000 0%, transparent 100%)',
+          WebkitMaskImage: 'linear-gradient(to bottom, #000 0%, transparent 100%)',
+        }}
+      />
+      {mode === 0 && (
+        <MiniMooncakeSvg style={{ top: '2px', right: '14px', transform: 'rotate(12deg)' }} />
+      )}
+      {mode === 1 && (
+        <MiniFullMoonSvg style={{ top: '1px', left: '13px' }} />
+      )}
+      {mode === 2 && (
+        <>
+          <MiniLanternSvg style={{ top: '0px', right: '14px' }} />
+          <MiniOsmanthusSvg size={8} rot={22} style={{ top: '7px', right: '32px' }} />
+        </>
+      )}
     </div>
   );
 }
 
 function WinterFrostCorner({ flip = false }: { flip?: boolean }) {
+  const gradId = useId();
   return (
     <svg
       viewBox="0 0 54 44"
@@ -826,14 +1096,14 @@ function WinterFrostCorner({ flip = false }: { flip?: boolean }) {
       }`}
     >
       <defs>
-        <radialGradient id="bento-frost-patina" cx="0%" cy="0%" r="100%">
+        <radialGradient id={gradId} cx="0%" cy="0%" r="100%">
           <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.82" />
           <stop offset="46%" stopColor="#DCE8F5" stopOpacity="0.38" />
           <stop offset="100%" stopColor="#DCE8F5" stopOpacity="0" />
         </radialGradient>
       </defs>
       {/* Translucent frosted windowpane corner wash */}
-      <path d="M 0 0 H 54 V 44 H 0 Z" fill="url(#bento-frost-patina)" />
+      <path d="M 0 0 H 54 V 44 H 0 Z" fill={`url(#${gradId})`} />
       {/* Whisper-fine etched crystalline fern lines */}
       <g stroke="rgba(255, 255, 255, 0.85)" strokeWidth="0.7" strokeLinecap="round" fill="none">
         <path d="M 2 22 C 6 12 12 6 24 2.5" />
@@ -904,9 +1174,9 @@ export const CardThemeOverlay = memo(function CardThemeOverlay({
     case 'sandstorm':
       return <SandstormOverlay variant={variant} wide={wide} />;
     case 'spring':
-      return null;
+      return <SpringOverlay variant={variant} />;
     case 'summer':
-      return null;
+      return <SummerOverlay variant={variant} />;
     case 'autumn':
       return <AutumnOverlay variant={variant} />;
     case 'winter':

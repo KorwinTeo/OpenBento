@@ -121,26 +121,26 @@ export const PAGE_THEMES: readonly PageThemeMeta[] = [
   {
     id: 'spring',
     category: 'season',
-    canvas: '#faf9f5',
-    accent: '#d9738c',
-    swatchBg: 'linear-gradient(135deg, #f3e4e6 0%, #f8f1ea 55%, #faf9f5 100%)',
-    swatchBorder: 'rgba(217, 115, 140, 0.36)',
+    canvas: '#f5faf3',
+    accent: '#5ea368',
+    swatchBg: 'linear-gradient(135deg, #dcf2da 0%, #eef8eb 56%, #f5faf3 100%)',
+    swatchBorder: 'rgba(94, 163, 104, 0.36)',
   },
   {
     id: 'summer',
     category: 'season',
-    canvas: '#eef7f5',
-    accent: '#2d8a80',
-    swatchBg: 'linear-gradient(135deg, #d7e8d8 0%, #eef5ea 58%, #f8fbf6 100%)',
-    swatchBorder: 'rgba(63, 125, 88, 0.36)',
+    canvas: '#faf4e8',
+    accent: '#0ea5a4',
+    swatchBg: 'linear-gradient(135deg, #bae6fd 0%, #99f6e4 38%, #fef3c7 72%, #faf4e8 100%)',
+    swatchBorder: 'rgba(14, 165, 164, 0.36)',
   },
   {
     id: 'autumn',
     category: 'season',
-    canvas: '#f7f1e8',
-    accent: '#b45309',
-    swatchBg: 'linear-gradient(135deg, #e7c9a1 0%, #f2e1c9 58%, #f9f3ea 100%)',
-    swatchBorder: 'rgba(180, 83, 9, 0.38)',
+    canvas: '#111a2e',
+    accent: '#f5c451',
+    swatchBg: 'linear-gradient(135deg, #0f172a 0%, #1e293b 58%, #334155 100%)',
+    swatchBorder: 'rgba(245, 196, 81, 0.45)',
   },
   {
     id: 'winter',
@@ -156,6 +156,10 @@ const THEME_ID_SET = new Set<string>(PAGE_THEMES.map((t) => t.id));
 
 export const PRIMARY_THEMES: readonly PageThemeMeta[] = PAGE_THEMES.filter(
   (t) => t.category === 'base' || t.category === 'auto',
+);
+
+export const WEATHER_THEMES: readonly PageThemeMeta[] = PAGE_THEMES.filter(
+  (t) => t.category === 'weather',
 );
 
 export const SEASON_THEMES: readonly PageThemeMeta[] = PAGE_THEMES.filter(
